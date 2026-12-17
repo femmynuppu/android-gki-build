@@ -68,13 +68,31 @@ def commands(target):
 
 
 def preflight(root):
-    if (platform.system(), platform.machine()) != ("Linux", "x86_64"):
-        raise RuntimeError("Use a dedicated x86-64 Linux build host.")
-    for name in ("repo", "git"):
-        if not shutil.which(name):
-            raise RuntimeError(f"Required command unavailable: {name}")
-    if shutil.disk_usage(root).free < MIN_FREE_GIB * 2**30:
-        raise RuntimeError(f"Reserve at least {MIN_FREE_GIB} GiB on the work volume.")
+    host = (platform.system(), platform.machine())
+    missing = [name for name in ("repo", "git") if not shutil.which(name)]
+    free_bytes = shutil.disk_usage(root).free
+    problems = []
+    if host != ("Linux", "x86_64"):
+        problems.append("Use a dedicated x86-64 Linux build host.")
+    if missing:
+        problems.append("Required commands unavailable: " + ", ".join(missing))
+    if free_bytes < MIN_FREE_GIB * 2**30:
+        problems.append(f"Reserve at least {MIN_FREE_GIB} GiB on the work volume.")
+    summary = f"Host: {' '.join(host)}. Free space: {free_bytes / 2**30:.1f} GiB."
+    if problems:
+        raise RuntimeError(summary + "\n" + "\n".join(problems))
+    return summary
+
+
+def output_parent(output):
+    if output.exists() or output.is_symlink():
+        raise FileExistsError(f"Choose a new output path: {output}")
+    parent = output.parent.resolve(strict=True)
+    if not parent.is_dir():
+        raise NotADirectoryError(f"Output parent is not a directory: {parent}")
+    if not os.access(parent, os.W_OK | os.X_OK):
+        raise PermissionError(f"Cannot write to output parent: {parent}")
+    return parent
 
 
 def digest(path):
@@ -121,9 +139,7 @@ def collect(tree, stage, target):
 
 
 def build(output, target):
-    if output.exists() or output.is_symlink():
-        raise FileExistsError(f"Choose a new output path: {output}")
-    parent = output.parent.resolve(strict=True)
+    parent = output_parent(output)
     preflight(parent)
     with tempfile.TemporaryDirectory(prefix="aosp-gki-", dir=parent) as temp:
         tree = Path(temp) / "src"
@@ -149,7 +165,7 @@ def build(output, target):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("plan", "build"))
+    parser.add_argument("command", choices=("plan", "check", "build"))
     parser.add_argument("--target", choices=TARGETS, default=DEFAULT_TARGET)
     parser.add_argument("--output", type=Path, default=Path("gki-output"))
     opts = parser.parse_args()
@@ -157,8 +173,16 @@ def main():
     if opts.command == "plan":
         for args in commands(target):
             print(" ".join(args))
-    else:
-        build(opts.output.absolute(), target)
+        return
+    output = opts.output.absolute()
+    if opts.command == "check":
+        try:
+            print(preflight(output_parent(output)))
+        except (OSError, RuntimeError) as exc:
+            parser.exit(1, f"Build preflight failed: {exc}\n")
+        print("Preflight passed; no source was downloaded or built.")
+        return
+    build(output, target)
 
 
 if __name__ == "__main__":

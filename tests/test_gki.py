@@ -129,6 +129,38 @@ class BuildTests(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("invalid choice", result.stderr)
 
+    def test_environment_report_lists_each_blocker(self):
+        with patch("platform.system", return_value="Darwin"), \
+                patch("platform.machine", return_value="arm64"), \
+                patch("shutil.which", side_effect=[None, "/usr/bin/git"]), \
+                patch("shutil.disk_usage") as disk:
+            disk.return_value.free = 40 * 2**30
+            with self.assertRaises(RuntimeError) as err:
+                gki.preflight(self.root)
+        message = str(err.exception)
+        self.assertIn("Host: Darwin arm64", message)
+        self.assertIn("40.0 GiB", message)
+        self.assertIn("Required commands unavailable: repo", message)
+        self.assertIn("80 GiB", message)
+
+    def test_supported_build_host_summary(self):
+        with patch("platform.system", return_value="Linux"), \
+                patch("platform.machine", return_value="x86_64"), \
+                patch("shutil.which", return_value="/usr/bin/tool"), \
+                patch("shutil.disk_usage") as disk:
+            disk.return_value.free = 80 * 2**30
+            self.assertIn("Free space: 80.0 GiB", gki.preflight(self.root))
+
+    def test_check_refuses_existing_output_without_contacting_source(self):
+        self.output.write_text("keep this")
+        script = Path(gki.__file__).resolve()
+        result = subprocess.run(
+            [sys.executable, "-B", str(script), "check", "--output", str(self.output)],
+            cwd=self.root, capture_output=True, text=True)
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("Choose a new output path", result.stderr)
+        self.assertEqual(self.output.read_text(), "keep this")
+
     def test_bounded_disk(self):
         with patch("platform.system", return_value="Linux"), \
                 patch("platform.machine", return_value="x86_64"), \

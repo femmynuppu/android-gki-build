@@ -44,8 +44,11 @@ from x86-64 to ARM64 using the toolchain in the manifest. Reserve a large
 local volume. The script refuses to start below **80 GiB free** on the
 output volume. This is a project guardrail, not an AOSP minimum or an
 assurance that every build will fit. Plan extra space for host caches.
+The `check` command reports the host, required commands and free disk space
+without downloading anything.
 
 ```sh
+python3 -B gki.py check --output gki-output
 python3 -B gki.py build --target android16-6.12 --output gki-output
 (cd gki-output && sha256sum --check SHA256SUMS)
 ```
@@ -61,7 +64,9 @@ prints the five plans on a standard hosted runner, with a five-minute limit.
 It does not sync, compile or publish artifacts. It stays off unless a maintainer
 sets the repository variable `ENABLE_PLAN_CI` to `true` and confirms a manual
 run. No push, schedule or pull request triggers it, and it needs no runner
-registration or stored secret. Full builds are local only.
+registration or stored secret. Full builds are local only: GitHub's
+[standard public Linux runner](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#standard-github-hosted-runners-for-public-repositories)
+lists 14 GB of SSD storage, below this project's 80 GiB free-space guardrail.
 
 ### Read the output
 
@@ -104,9 +109,11 @@ Gunakan mesin Linux x86-64 khusus dengan Repo versi terkini, Git yang sudah
 dikonfigurasi, Python, GNU coreutils, dependensi build kernel AOSP dan akses
 ke server AOSP. Skrip mensyaratkan ruang kosong minimal 80 GiB di volume
 tujuan. Itu batas awal proyek ini, bukan jaminan ruangnya cukup. Sediakan
-ruang tambahan untuk cache.
+ruang tambahan untuk cache. Jalankan `check` untuk mengecek host, perintah
+yang dibutuhkan, dan ruang kosong tanpa mengunduh source.
 
 ```sh
+python3 -B gki.py check --output gki-output
 python3 -B gki.py build --target android16-6.12 --output gki-output
 (cd gki-output && sha256sum --check SHA256SUMS)
 ```
