@@ -10,6 +10,8 @@ from unittest.mock import patch
 
 import gki
 
+TARGET = gki.TARGETS[gki.DEFAULT_TARGET]
+
 
 class BuildTests(unittest.TestCase):
     def setUp(self):
@@ -30,7 +32,7 @@ class BuildTests(unittest.TestCase):
         script = Path(gki.__file__).resolve()
         plan = subprocess.check_output(
             [sys.executable, "-B", str(script), "plan"], cwd=self.root, text=True)
-        self.assertIn(gki.REVISION, plan)
+        self.assertIn(TARGET.manifest_commit, plan)
         self.assertIn("//common:kernel_aarch64_dist", plan)
         self.assertFalse(list(self.root.iterdir()))
 
@@ -45,9 +47,9 @@ class BuildTests(unittest.TestCase):
 
         with patch.object(gki, "preflight"), \
                 patch("subprocess.run", side_effect=simulate), \
-                patch("subprocess.check_output", return_value=gki.REVISION):
-            gki.build(self.output)
-        self.assertEqual(invocations, gki.commands())
+                patch("subprocess.check_output", return_value=TARGET.manifest_commit):
+            gki.build(self.output, TARGET)
+        self.assertEqual(invocations, gki.commands(TARGET))
         self.assertEqual(list(self.root.iterdir()), [self.output])
         record = json.loads((self.output / "build.json").read_text())
         self.assertEqual(record["common_commit"], "a" * 40)
@@ -61,14 +63,14 @@ class BuildTests(unittest.TestCase):
     def test_preserve_existing_output(self):
         self.output.write_text("do not replace")
         with self.assertRaises(FileExistsError):
-            gki.build(self.output)
+            gki.build(self.output, TARGET)
         self.assertEqual(self.output.read_text(), "do not replace")
 
     def test_manifest_pin_mismatch_stops_before_sync(self):
         with patch.object(gki, "preflight"), patch("subprocess.run") as run, \
                 patch("subprocess.check_output", return_value="b" * 40):
             with self.assertRaisesRegex(ValueError, "revision mismatch"):
-                gki.build(self.output)
+                gki.build(self.output, TARGET)
         self.assertEqual(run.call_count, 1)
         self.assertFalse(list(self.root.iterdir()))
 
@@ -76,14 +78,14 @@ class BuildTests(unittest.TestCase):
         with patch.object(gki, "preflight"), \
                 patch("subprocess.run", side_effect=subprocess.CalledProcessError(1, "repo")):
             with self.assertRaises(subprocess.CalledProcessError):
-                gki.build(self.output)
+                gki.build(self.output, TARGET)
         self.assertFalse(list(self.root.iterdir()))
 
     def test_invalid_header(self):
         self.fixture(self.root)
         (self.root / gki.DIST / "Image").write_bytes(bytes(64))
         with self.assertRaisesRegex(ValueError, "ARM64"):
-            gki.collect(self.root, self.output)
+            gki.collect(self.root, self.output, TARGET)
         self.assertFalse(self.output.exists())
 
     def test_no_indirect_image(self):
@@ -92,14 +94,40 @@ class BuildTests(unittest.TestCase):
         image.rename(self.root / "real")
         image.symlink_to(self.root / "real")
         with self.assertRaisesRegex(ValueError, "invalid output"):
-            gki.collect(self.root, self.output)
+            gki.collect(self.root, self.output, TARGET)
 
     def test_no_unresolved_project(self):
         self.fixture(self.root)
         manifest = self.root / "resolved.xml"
         manifest.write_text(manifest.read_text().replace("a" * 40, "android16-6.12"))
         with self.assertRaisesRegex(ValueError, "Unresolved"):
-            gki.collect(self.root, self.output)
+            gki.collect(self.root, self.output, TARGET)
+
+    def test_targets_and_pin_shape(self):
+        self.assertEqual(len(gki.TARGETS), 5)
+        pins = set()
+        for key, target in gki.TARGETS.items():
+            self.assertRegex(target.manifest_commit, r"^[0-9a-f]{40}$")
+            self.assertNotIn(target.manifest_commit, pins)
+            pins.add(target.manifest_commit)
+            init, sync, manifest, compile_image = gki.commands(target)
+            self.assertIn(target.manifest_commit, init)
+            self.assertIn("refs/heads/common-" + key, init)
+            self.assertIn("--no-manifest-update", sync)
+            self.assertIn("-r", manifest)
+            if key == "android12-5.10":
+                self.assertIn("build/build.sh", compile_image)
+                self.assertIn("BUILD_CONFIG=" + gki.LEGACY, compile_image)
+            else:
+                self.assertIn(gki.KLEAF, compile_image)
+
+    def test_cli_rejects_unknown_target(self):
+        script = Path(gki.__file__).resolve()
+        result = subprocess.run(
+            [sys.executable, "-B", str(script), "plan", "--target", "other"],
+            cwd=self.root, capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("invalid choice", result.stderr)
 
     def test_bounded_disk(self):
         with patch("platform.system", return_value="Linux"), \

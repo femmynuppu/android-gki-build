@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 232" role="img" aria-labelledby="title desc">
+  <title id="title">Stock Android GKI build</title>
+  <desc id="desc">Pinned AOSP manifest, Linux ARM64 cross-build, raw Image with resolved source manifest and SHA-256 checksums.</desc>
+  <rect width="960" height="232" rx="18" fill="#111827"/>
+  <g fill="#e5e7eb" font-family="system-ui,sans-serif">
+    <text x="32" y="53" font-size="29" font-weight="600">Stock Android GKI</text>
+    <text x="32" y="81" font-size="17" fill="#cbd5e1">Android 12–16 · ARM64</text>
+  </g>
+  <g fill="#18243a" stroke="#62d2b7" stroke-width="1.5">
+    <rect x="32" y="106" width="266" height="90" rx="12"/>
+    <rect x="347" y="106" width="266" height="90" rx="12"/>
+    <rect x="662" y="106" width="266" height="90" rx="12"/>
+  </g>
+  <path d="M298 151h49m266 0h49" fill="none" stroke="#62d2b7" stroke-width="2"/>
+  <g fill="#f9fafb" font-family="system-ui,sans-serif" font-size="20" font-weight="600">
+    <text x="54" y="143">01 · AOSP manifest</text>
+    <text x="369" y="143">02 · Linux cross-build</text>
+    <text x="684" y="143">03 · Output bundle</text>
+  </g>
+  <g fill="#cbd5e1" font-family="system-ui,sans-serif" font-size="15">
+    <text x="54" y="172">Record exact source revisions</text>
+    <text x="369" y="172">Official build.sh or Kleaf</text>
+    <text x="684" y="172">Image · manifest · SHA-256</text>
+  </g>
+</svg>

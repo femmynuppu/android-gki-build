@@ -1,0 +1,33 @@
+name: Stock GKI build report
+description: Report a problem with a configured AOSP build plan or output.
+title: '[Build] '
+body:
+  - type: dropdown
+    id: target
+    attributes:
+      label: Target
+      options:
+        - android12-5.10
+        - android13-5.15
+        - android14-6.1
+        - android15-6.6
+        - android16-6.12
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: Expected and observed behavior
+      description: Include the stage that failed and the non-sensitive error text.
+    validations:
+      required: true
+  - type: input
+    id: revision
+    attributes:
+      label: AOSP common commit from build.json or resolved.xml
+      description: If known, give just the upstream commit ID.
+  - type: textarea
+    id: setup
+    attributes:
+      label: Linux distribution, Python and Repo versions
+      description: Do not share hostnames, usernames, tokens, local paths, or private logs.
