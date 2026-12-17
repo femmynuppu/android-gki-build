@@ -1,0 +1,39 @@
+name: Stock Android 16 GKI
+on:
+  workflow_dispatch:
+    inputs:
+      confirm:
+        description: Build from AOSP on the dedicated Linux runner
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+concurrency:
+  group: android-gki-arm64
+  cancel-in-progress: false
+
+jobs:
+  arm64:
+    if: github.ref == 'refs/heads/main' && inputs.confirm
+    runs-on: [self-hosted, linux, x64, gki-build]
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate builder on fixtures
+        run: python3 -B -m unittest discover -s tests -v
+      - name: Build the stock ARM64 image
+        run: python3 -B gki.py build --output "$RUNNER_TEMP/gki-${{ github.run_id }}-${{ github.run_attempt }}"
+      - name: Verify all digests
+        run: |
+          cd "$RUNNER_TEMP/gki-${{ github.run_id }}-${{ github.run_attempt }}"
+          sha256sum --check SHA256SUMS
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: android16-6.12-arm64-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/gki-${{ github.run_id }}-${{ github.run_attempt }}/
+          if-no-files-found: error
+          retention-days: 3
