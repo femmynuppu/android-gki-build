@@ -4,7 +4,7 @@
 
 ## English
 
-Use the [single Android 16 workflow](https://github.com/femmynuppu/android-gki-build/actions/workflows/manual-6.12.38.yml) to build one 6.12.38 kernel with BakaSU and SUSFS. For other versions, select the [custom workflow](https://github.com/femmynuppu/android-gki-build/actions/workflows/kernel-custom.yml). Each family workflow in the table below starts several builds.
+Use [Build Android GKI](https://github.com/femmynuppu/android-gki-build/actions/workflows/manual-6.12.38.yml) to build one of five presets with BakaSU and SUSFS. The default kernel is 6.12.38. For other versions, select the [custom workflow](https://github.com/femmynuppu/android-gki-build/actions/workflows/kernel-custom.yml). Each family workflow in the table below starts several builds.
 
 The [shared workflow](.github/workflows/build.yml) uses Clang and `build.sh` for the Android 12 and 13 custom kernels. It uses Bazel and Kleaf for the newer custom targets. The independent [stock builder](docs/STOCK-GKI.md) uses its own manifest pins and build commands.
 
@@ -14,7 +14,7 @@ The [manual guide](docs/MANUAL-BUILD.md) covers prerequisites, output checks and
 
 ## Bahasa Indonesia
 
-Untuk satu kernel Android 16 dengan BakaSU dan SUSFS, pilih [workflow 6.12.38](https://github.com/femmynuppu/android-gki-build/actions/workflows/manual-6.12.38.yml). Untuk versi lain, pilih [workflow kustom](https://github.com/femmynuppu/android-gki-build/actions/workflows/kernel-custom.yml). Setiap workflow keluarga Android pada tabel menjalankan beberapa build.
+Pilih satu dari lima target di [Build Android GKI](https://github.com/femmynuppu/android-gki-build/actions/workflows/manual-6.12.38.yml). Target bawaannya adalah Android 16 dengan Linux 6.12.38. Untuk versi lain, pilih [workflow kustom](https://github.com/femmynuppu/android-gki-build/actions/workflows/kernel-custom.yml). Setiap workflow keluarga Android pada tabel menjalankan beberapa build.
 
 Buka [hasil run](https://github.com/femmynuppu/android-gki-build/actions) untuk melihat opsi yang dipilih dan hasil kompilasi. Unduh AnyKernel3 untuk paket instalasi dan Specifications untuk laporan bahasa Inggris. Target 5.10, 5.15 dan profil terkunci 6.12.38 juga menghasilkan BuildEvidence setelah verifikasi.
 

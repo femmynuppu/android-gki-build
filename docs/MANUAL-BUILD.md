@@ -83,7 +83,7 @@ Real Wi-Fi association, Bluetooth pairing, NFC tag reads and vendor-specific mod
 
 The [family selector](../.github/workflows/main.yml) defaults to Actions artifacts. Clear **Build every kernel family** before selecting individual families. Only an explicit release selection on this repository's `main` can publish a release. The release job verifies ZIP digests and uploads the archives to a draft before publication.
 
-The [data refresh](../.github/workflows/update-pages.yml) runs manually. This branch has no Pages frontend. Deployment requires a branch with the web project, configured Pages and an explicit deployment request.
+The [project page](https://femmynuppu.github.io/android-gki-build/) reads the [same target list](../config/build-targets.json) as the preset workflow. A [dedicated Pages job](../.github/workflows/pages.yml) deploys the site from `main`. The separate [source date refresh](../.github/workflows/update-pages.yml) runs manually.
 
 The standalone [Telegram notice](../.github/workflows/send_bot_notice.yml) requires the owner's manual dispatch and repository-specific chat credentials. Release notifications stay off unless a maintainer enables `ENABLE_TELEGRAM_NOTICES` and configures the relevant secrets. The preset workflow uses neither integration.
 

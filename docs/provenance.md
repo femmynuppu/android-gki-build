@@ -19,3 +19,9 @@ The import retains the [GNU GPL version 2 text](../LICENSE) at the repository ro
 ## Asal sumber
 
 Repo ini menyatukan riwayat alat build AOSP standar dengan riwayat workflow kernel kustom. Gunakan [panduan stock](STOCK-GKI.md#apa-yang-dibangun) untuk build lokal dan [panduan workflow](MANUAL-BUILD.md) untuk paket AnyKernel3. Periksa revisi dan lisensi masing-masing komponen sebelum mendistribusikan hasil build.
+
+## Project page
+
+The [workflow design](WORKFLOWS.md) describes how BakaSU's use of reusable jobs informed the preset pipeline. The project page uses an original GKI chip illustration generated with OpenAI image generation. The image is a visual interpretation of the kernel layers. The diagram does not represent a physical chip design.
+
+The site serves [Space Grotesk](../web/fonts/space-grotesk-OFL.txt) and [IBM Plex Mono](../web/fonts/ibm-plex-mono-OFL.txt) locally under the SIL Open Font License.

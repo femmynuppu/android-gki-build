@@ -1,105 +1,54 @@
-name: Refresh kernel data and optionally deploy Pages
-
-# 适配 Node.js 24
-env:
-  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+name: Refresh kernel source dates
 
 on:
   workflow_dispatch:
     inputs:
       deploy:
-        description: "Deploy Pages if this branch contains the web project and Pages is configured"
+        description: "Publish the project page after checking the kernel catalog"
         required: false
         type: boolean
         default: false
 
 permissions:
-  contents: write
-  pages: write
-  id-token: write
+  contents: read
 
 concurrency:
-  group: pages
+  group: gki-catalog
   cancel-in-progress: false
 
 jobs:
   update-data:
+    if: github.ref == 'refs/heads/main'
+    name: Check Android release dates
     runs-on: ubuntu-latest
-    outputs:
-      has_web: ${{ steps.web.outputs.ready }}
-      revision: ${{ steps.commit.outputs.revision }}
+    timeout-minutes: 15
+    permissions:
+      contents: write
     steps:
-      - uses: actions/checkout@v6
-
-      - name: Check the optional Pages project
-        id: web
-        run: |
-          if test -f web/package-lock.json && test -f web/package.json; then
-            echo "ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "This branch has no Pages web project. Only the data refresh will run." >> "$GITHUB_STEP_SUMMARY"
-          fi
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.12'
-
-      - name: Run incremental update
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the Android source branches
         working-directory: scripts
         run: |
-          # Exit 0 = data changed, 2 = no changes, 1 = real error
-          python update_data.py && exit_code=0 || exit_code=$?
-          if [ "$exit_code" != 0 ] && [ "$exit_code" != 2 ]; then
-            exit "$exit_code"
-          fi
-
-      - name: Commit data changes
-        id: commit
+          python3 update_data.py && result=0 || result=$?
+          if [ "$result" != 0 ] && [ "$result" != 2 ]; then exit "$result"; fi
+      - name: Check presets and commit updated dates
         run: |
+          python3 -B scripts/gki_plan.py --target all
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add data/
           if git diff --cached --quiet; then
-            echo "No data changes to commit."
+            echo "All source dates are current." >> "$GITHUB_STEP_SUMMARY"
           else
-            git commit -m "chore: update GKI kernel version data"
+            git commit -m "data: refresh Android kernel source dates"
             git push
           fi
-          echo "revision=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   deploy-pages:
-    if: inputs.deploy && needs.update-data.outputs.has_web == 'true'
+    if: inputs.deploy
     needs: update-data
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          ref: ${{ needs.update-data.outputs.revision }}
-
-      - name: Copy data to web directory
-        run: cp -r data/ web/data/
-
-      # 构建前端资源（webpack 打包 JS/SCSS → dist/）
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: Build web assets
-        working-directory: web
-        run: npm ci && npx webpack --mode production
-
-      - name: Setup Pages
-        uses: actions/configure-pages@v5
-
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: web
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    uses: ./.github/workflows/pages.yml

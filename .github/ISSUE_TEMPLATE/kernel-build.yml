@@ -1,0 +1,42 @@
+name: Kernel build or device issue
+description: Report a failed Actions job or a hardware problem after a kernel change.
+body:
+  - type: input
+    id: run
+    attributes:
+      label: Run URL or commit
+      description: Link to the exact build so we can check its input and artifact hashes.
+    validations:
+      required: true
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Where did it fail?
+      options:
+        - Source sync or patches
+        - Compilation
+        - QEMU tests
+        - Download verification
+        - Installation or boot
+        - Wi-Fi, Bluetooth or NFC on a phone
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device and ROM
+      description: For hardware issues, add the model, codename, Android version, stock kernel release and page size if known.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps and result
+      description: What did you try, what happened, and what worked with the previous kernel?
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Relevant log lines
+      description: Remove tokens, serial numbers, identifiers and network addresses before posting.
+      render: text

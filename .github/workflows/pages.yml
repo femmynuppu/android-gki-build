@@ -1,0 +1,55 @@
+name: Publish the kernel build page
+run-name: Android GKI Build website · ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - web/**
+      - config/build-targets.json
+      - scripts/build-site.py
+      - scripts/gki_plan.py
+      - .github/workflows/pages.yml
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: gki-pages
+  cancel-in-progress: false
+
+jobs:
+  stage:
+    if: github.repository == 'femmynuppu/android-gki-build' && github.ref == 'refs/heads/main'
+    name: Check the presets and stage the public files
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate the release table and prepare the site
+        run: |
+          node --check web/app.js
+          node --check web/theme.js
+          python3 -B scripts/build-site.py "$RUNNER_TEMP/site"
+      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ${{ runner.temp }}/site
+  deploy:
+    name: Publish GitHub Pages
+    needs: stage
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.publish.outputs.page_url }}
+    steps:
+      - name: Deploy the staged website
+        id: publish
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

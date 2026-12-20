@@ -1,15 +1,16 @@
+[![Android GKI Build. ARM64 kernels for Android 12 to 16.](web/media/banner.png)](https://femmynuppu.github.io/android-gki-build/)
+
 # Android GKI Build
 
-Build an ARM64 Android Generic Kernel Image (GKI) for Android 12 to 16. Choose the package you need before you start.
+**[Choose a kernel](https://femmynuppu.github.io/android-gki-build/#targets)** · [Download the latest package](https://femmynuppu.github.io/android-gki-build/#downloads) · [Open GitHub Actions](https://github.com/femmynuppu/android-gki-build/actions/workflows/manual-6.12.38.yml)
 
-| Output | Where to build | Instructions |
-| --- | --- | --- |
-| AnyKernel3 ZIP with BakaSU and SUSFS | GitHub Actions | [Build Android 16 on Linux 6.12.38](https://github.com/femmynuppu/android-gki-build/actions/workflows/manual-6.12.38.yml) or [choose another target](https://github.com/femmynuppu/android-gki-build/actions/workflows/kernel-custom.yml) |
-| Stock AOSP `Image` with a source manifest | Your x86-64 Linux machine | [Build a stock kernel](docs/STOCK-GKI.md) |
+Build an ARM64 Generic Kernel Image with BakaSU and SUSFS. GitHub Actions packages the kernel as an AnyKernel3 ZIP. A separate runner downloads the files and compares their SHA-256 digests, kernel configuration and build reports.
 
-## Build the Android 16 package
+## Run a build
 
-Open the [6.12.38 workflow](https://github.com/femmynuppu/android-gki-build/actions/workflows/manual-6.12.38.yml), select **Run workflow**, choose `main` and confirm. On a fork, open **Actions** in your own repository.
+Open [Build Android GKI](https://github.com/femmynuppu/android-gki-build/actions/workflows/manual-6.12.38.yml) and select **Run workflow** on `main`. Keep `android16-6.12.38` or choose another [preset](config/build-targets.json). Use `plan` to check the inputs, or `build` to compile and verify the ZIPs. If you lack write access, fork the project and enable Actions in your fork.
+
+For other source months or feature combinations, use the [custom workflow](https://github.com/femmynuppu/android-gki-build/actions/workflows/kernel-custom.yml). For an unmodified AOSP Image, [build locally on Linux](docs/STOCK-GKI.md).
 
 You can also start the same job from a terminal with Python 3.10 or later and an authenticated [GitHub CLI](https://cli.github.com/).
 
@@ -25,7 +26,7 @@ The script follows the run it started and checks each ZIP against GitHub's SHA-2
 
 The [preset](.github/workflows/manual-6.12.38.yml) targets **ARM64, 4 KiB pages and KMI `android16-5`**. It includes BakaSU, SUSFS, NoMount, VPNHide and Baseband Guard. It uses BBRv3 for TCP congestion control and LZ4KD as the default ZRAM compressor. See the [source revisions](config/upstream-lock-6.12.38.json) for the exact inputs.
 
-The KMI Bypass profile relaxes symbol export restrictions and allows a limited set of radio symbol version exceptions. Its [QEMU tests](build-helpers/6.12.38/boot/) load 27 reference modules, bring up virtual Wi-Fi interfaces and open Bluetooth and NFC sockets. They cannot verify your phone's vendor drivers, Wi-Fi reception, Bluetooth pairing or NFC reader.
+The KMI Bypass profile relaxes symbol export restrictions and allows a limited set of radio symbol version exceptions. Its [QEMU tests](build-helpers/6.12.38/boot/) load 27 reference modules, exchange Wi-Fi traffic between virtual interfaces, register a virtual Bluetooth controller and query the NFC device list. They cannot verify your phone's vendor drivers, Wi-Fi reception, Bluetooth pairing or NFC reader.
 
 Check the ROM, kernel interface and page size before installing. A 16 KiB device needs a different build. Keep the original boot image and a recovery method.
 
@@ -39,7 +40,7 @@ Open the [run history](https://github.com/femmynuppu/android-gki-build/actions) 
 | **Specifications** | Read the Markdown report or compare runs using JSON. The archive includes the final configuration when available. |
 | **BuildEvidence** | Inspect the verification files. The 6.12.38 profile includes the manifest, module symbol table and QEMU logs. |
 
-[Android and kernel targets](KERNEL-BUILD-OVERVIEW.md) · [Panduan bahasa Indonesia](KERNEL-BUILD-OVERVIEW.md#bahasa-indonesia)
+[How the jobs fit together](docs/WORKFLOWS.md) · [Android and kernel targets](KERNEL-BUILD-OVERVIEW.md) · [Panduan bahasa Indonesia](KERNEL-BUILD-OVERVIEW.md#bahasa-indonesia)
 
 ## Preview a stock AOSP build
 
