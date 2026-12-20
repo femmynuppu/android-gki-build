@@ -1,0 +1,170 @@
+{
+  "sample": "PerfMTK 17.3, common/arm64-v8a/perfmtkd",
+  "format": "ELF64 AArch64 stripped PIE",
+  "size": 295224,
+  "sha256": "7f00c387e2863e9b7f522ad9a818d59e27d639e27b59812a7e25ba66de942d90",
+  "match_release": true,
+  "scope": "Static analysis only. No native payload was run. Offsets apply to this build only.",
+  "elf_needed": [
+    "liblog.so",
+    "libm.so",
+    "libdl.so",
+    "libc.so"
+  ],
+  "calls": {
+    "inotify_add_watch": [
+      "0x12020",
+      "0x122bc",
+      "0x122d0",
+      "0x1230c",
+      "0x142e8",
+      "0x14334",
+      "0x14384"
+    ],
+    "epoll_wait": [
+      "0x1268c"
+    ],
+    "timerfd_create": [
+      "0x114c8"
+    ],
+    "timerfd_settime": [
+      "0x1a540"
+    ],
+    "pthread_create": [
+      "0x11a70",
+      "0x19748",
+      "0x248e4"
+    ],
+    "pthread_cond_wait": [
+      "0x24a8c",
+      "0x2edb8"
+    ],
+    "accept4": [
+      "0x12a4c",
+      "0x13be8"
+    ],
+    "sendmsg": [
+      "0x1343c"
+    ],
+    "mmap": [
+      "0x11708"
+    ],
+    "ftruncate": [
+      "0x116d8",
+      "0x3b778"
+    ],
+    "sched_setaffinity": [
+      "0x113a8",
+      "0x19cb4",
+      "0x316d8",
+      "0x346f4",
+      "0x34f58",
+      "0x35078",
+      "0x35248",
+      "0x352bc",
+      "0x355c0",
+      "0x35aa0",
+      "0x36878",
+      "0x36950",
+      "0x36ee0",
+      "0x370b0",
+      "0x372a0",
+      "0x373ac",
+      "0x37528",
+      "0x37810",
+      "0x37934",
+      "0x37c64",
+      "0x37f8c",
+      "0x37fc4",
+      "0x38200",
+      "0x43910",
+      "0x43970",
+      "0x43b58",
+      "0x43d9c",
+      "0x4514c",
+      "0x45464"
+    ]
+  },
+  "markers": {
+    "SUBSCRIBE_SHM": [
+      "0x5d98"
+    ],
+    "perfmtk_telemetry": [
+      "0xca38"
+    ],
+    "available_freqs": [
+      "0x534a",
+      "0x98b4",
+      "0xb41a"
+    ],
+    "CORE_CONFIG": [
+      "0x945c"
+    ],
+    "MAX_FREQS": [
+      "0x5012"
+    ],
+    "cpu_clusters": [
+      "0x85c6"
+    ],
+    "GameThread": [
+      "0x4f93",
+      "0x81a0",
+      "0xaeff"
+    ],
+    "UEGameThread": [
+      "0x819e"
+    ],
+    "GAME_FPS": [
+      "0xae44"
+    ],
+    "game_fps": [
+      "0x861c"
+    ],
+    "cpuinfo_max_freq": [
+      "0xcff3"
+    ],
+    "compaction_proactiveness": [
+      "0x95c1"
+    ],
+    "vfs_cache_pressure": [
+      "0x556f"
+    ],
+    "swappiness": [
+      "0x64c6",
+      "0x725d",
+      "0xa387"
+    ],
+    "Targeted app detected": [
+      "0x5299"
+    ],
+    "Home/Launcher detected": [
+      "0x7c82"
+    ],
+    "Debounce finished": [
+      "0xa96f"
+    ],
+    "Async driver worker thread initialized": [
+      "0x5d2a"
+    ],
+    "Unified epoll": [
+      "0x6eee",
+      "0xba4b"
+    ],
+    "fpsgo_status": [
+      "0xa4c2",
+      "0xa9db"
+    ]
+  },
+  "memory_reset_check": {
+    "compaction_proactiveness": {
+      "path_offset": "0x95b4",
+      "argument_instruction": "0x2b13c",
+      "argument": 0
+    },
+    "vfs_cache_pressure": {
+      "path_offset": "0x5562",
+      "argument_instruction": "0x2b18c",
+      "argument": 100
+    }
+  }
+}

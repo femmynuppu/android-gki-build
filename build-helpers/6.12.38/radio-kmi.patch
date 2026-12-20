@@ -1,0 +1,80 @@
+--- a/kernel/module/internal.h
++++ b/kernel/module/internal.h
+@@ -68,6 +68,7 @@
+ 	char *secstrings, *strtab;
+ 	unsigned long symoffs, stroffs, init_typeoffs, core_typeoffs;
+ 	bool sig_ok;
++	bool radio_kmi_release_ok;
+ #ifdef CONFIG_KALLSYMS
+ 	unsigned long mod_kallsyms_init_off;
+ #endif
+--- a/kernel/module/main.c
++++ b/kernel/module/main.c
+@@ -2513,6 +2513,8 @@
+ 
+ }
+ 
++#include "radio-kmi.h"
++
+ static int check_modinfo(struct module *mod, struct load_info *info, int flags)
+ {
+ 	const char *modmagic = get_modinfo(info, "vermagic");
+@@ -2532,6 +2534,10 @@
+ 		return -ENOEXEC;
+ 	}
+ 
++	/* Restrict radio CRC compatibility to an exact KMI and page size.
++	 * Do not relax missing metadata, module layout or signature checks.
++	 */
++	info->radio_kmi_release_ok = !flags && radio_kmi_release(modmagic);
+ 	err = check_modinfo_livepatch(mod, info);
+ 	if (err)
+ 		return err;
+--- a/kernel/module/version.c
++++ b/kernel/module/version.c
+@@ -9,6 +9,8 @@
+ #include <linux/string.h>
+ #include <linux/printk.h>
+ #include "internal.h"
++#define GKI_RADIO_KMI_VERSIONS
++#include "radio-kmi.h"
+ 
+ int check_version(const struct load_info *info,
+ 		  const char *symname,
+@@ -20,6 +22,7 @@
+ 	unsigned int i, num_versions;
+ 	struct modversion_info *versions;
+ 	struct modversion_info_ext version_ext;
++	u32 requested;
+ 
+ 	/* Exporting module didn't supply crcs?  OK, we're already tainted. */
+ 	if (!crc)
+@@ -34,6 +37,7 @@
+ 				return 1;
+ 			pr_debug("Found checksum %X vs module %X\n",
+ 				 *crc, *version_ext.crc);
++			requested = *version_ext.crc;
+ 			goto bad_version;
+ 		}
+ 		pr_warn_once("%s: no extended symbol version for %s\n",
+@@ -60,6 +64,7 @@
+ 			return 1;
+ 		pr_debug("Found checksum %X vs module %lX\n",
+ 			 crcval, versions[i].crc);
++		requested = (u32)versions[i].crc;
+ 		goto bad_version;
+ 	}
+ 
+@@ -68,6 +73,12 @@
+ 	return 1;
+ 
+ bad_version:
++	if (info->radio_kmi_release_ok && strcmp(symname, "module_layout") &&
++	    radio_kmi_version(symname, requested)) {
++		pr_notice("GKI radio KMI: %s importing %s, reference CRC %08x, kernel CRC %08x\n",
++			  info->name, symname, requested, *crc);
++		return 1;
++	}
+ 	pr_warn("%s: disagrees about version of symbol %s\n", info->name, symname);
+ 	return 0;
+ }

@@ -1,0 +1,36 @@
+name: Build GKI 6.12.38 (Android 16, KMI Bypass)
+run-name: GKI 6.12.38 · Android 16 · ARM64 4 KiB · KMI Bypass · ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Full 6.12.38 profile
+    uses: ./.github/workflows/build.yml
+    with:
+      android_version: android16
+      kernel_version: "6.12"
+      sub_level: "38"
+      os_patch_level: "2025-09"
+      revision: ""
+      ksu_variant: BakaSU
+      ksu_branch: ""
+      version: ""
+      build_time: "N"
+      use_zram: true
+      use_bbg: true
+      use_rekernel: false
+      use_kpm: disabled
+      enable_susfs: true
+      supp_op: false
+      droidspaces: "off"
+      droidspaces_ntsync: false
+      add_zeromount: false
+      add_selinux_evasion: false
+      add_nomount: true
+      add_vpnhide: true
+      add_ghostlock: false

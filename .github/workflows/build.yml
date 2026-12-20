@@ -1,0 +1,2005 @@
+# ========================================
+# GKI 内核构建工作流
+# ========================================
+# 此工作流负责编译 Android GKI 内核，支持多种 KernelSU 变体和 SUSFS
+# 通过 workflow_call 被其他工作流调用，不直接手动触发
+# ========================================
+
+name: Build and verify GKI
+
+# 适配 Node.js 24
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+permissions:
+  contents: read
+
+on:
+  workflow_call:
+    inputs:
+      # ==================== 基础配置 ====================
+      android_version:
+        required: true
+        type: string
+      kernel_version:
+        required: true
+        type: string
+      sub_level:
+        required: true
+        type: string
+      os_patch_level:
+        required: true
+        type: string
+
+      # ==================== KernelSU 配置 ====================
+      ksu_variant:
+        required: true
+        type: string
+      ksu_branch:
+        required: true
+        type: string
+
+      # ==================== 可选配置 ====================
+      version:
+        required: false
+        type: string
+      revision:
+        required: false
+        type: string
+      build_time:
+        required: false
+        type: string
+        default: "Sun Dec 01 08:10:00 UTC 2024"
+
+      # ==================== 功能开关 ====================
+      use_zram:
+        required: true
+        type: boolean
+      use_bbg:
+        required: true
+        type: boolean
+      use_rekernel:
+        required: false
+        type: boolean
+        default: false
+      use_kpm:
+        required: false
+        type: string
+        default: "disabled"
+      enable_susfs:
+        required: true
+        type: boolean
+      supp_op:
+        required: false
+        type: boolean
+        default: false
+      droidspaces:
+        required: false
+        type: string
+        default: "off"
+      droidspaces_ntsync:
+        required: false
+        type: boolean
+        default: false
+      add_zeromount:
+        required: false
+        type: boolean
+        default: false
+      add_selinux_evasion:
+        required: false
+        type: boolean
+        default: false
+      add_nomount:
+        required: false
+        type: boolean
+        default: false
+      add_vpnhide:
+        required: false
+        type: boolean
+        default: false
+      add_ghostlock:
+        required: false
+        type: boolean
+        default: false
+
+jobs:
+  build-kernel:
+    name: "${{ inputs.kernel_version }}.${{ inputs.sub_level }}-${{ inputs.android_version }}-${{ inputs.os_patch_level }}-${{ inputs.ksu_variant }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+
+    # ==================== 环境变量配置 ====================
+    # ccache 配置用于加速重复编译
+    env:
+      CCACHE_COMPILERCHECK: "%compiler% -dumpmachine; %compiler% -dumpversion"
+      GKI_61238: ${{ inputs.android_version == 'android16' && inputs.kernel_version == '6.12' && inputs.sub_level == '38' && inputs.os_patch_level == '2025-09' }}
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_HARDLINK: "true"
+
+    steps:
+      # ==================== Build Configuration Summary ====================
+      - name: Build Configuration Summary
+        id: configuration
+        env:
+          REQUEST: ${{ toJSON(inputs) }}
+        run: |
+          echo "BUILD_STARTED=$(date -u '+%Y-%m-%d %H:%M:%S UTC')" >> "$GITHUB_ENV"
+          python3 - <<'PY'
+          import json, os, re
+          inputs = json.loads(os.environ["REQUEST"])
+          # These fields become paths, artifact names and source refs.
+          patterns = {
+              "android_version": r"android[0-9]+", "kernel_version": r"[0-9]+[.][0-9]+",
+              "sub_level": r"[0-9]+|X", "os_patch_level": r"[0-9]{4}-[0-9]{2}|lts",
+              "ksu_variant": r"[A-Za-z0-9_.-]+", "ksu_branch": r"(?:-s )?[A-Za-z0-9_./+-]*",
+              "use_kpm": r"[A-Za-z0-9_.-]*", "droidspaces": r"off|on|678|123|345",
+          }
+          for key, pattern in patterns.items():
+              if not re.fullmatch(pattern, inputs.get(key, "")):
+                  raise SystemExit(f"Invalid build field {key}")
+          if any(c in inputs.get("build_time", "") for c in "\r\n"):
+              raise SystemExit("Expected a single build timestamp")
+          print(json.dumps(inputs, indent=2))
+          PY
+
+      # ==================== Clean Disk Space ====================
+      - name: Clean Disk Space
+        id: disk_space
+        uses: endersonmenezes/free-disk-space@v3
+        with:
+          remove_android: true
+          remove_dotnet: true
+          remove_haskell: true
+          remove_tool_cache: true
+          remove_swap: true
+          remove_packages: "azure-cli google-cloud-cli microsoft-edge-stable google-chrome-stable firefox postgresql* temurin-* *llvm* mysql* dotnet-sdk-*"
+          remove_packages_one_command: true
+          remove_folders: "/usr/share/swift /usr/share/miniconda /usr/share/az* /usr/local/lib/node_modules /usr/local/share/chromium /usr/local/share/powershell /usr/local/julia /usr/local/aws-cli /usr/local/aws-sam-cli /usr/share/gradle"
+          rm_cmd: "rmz"
+          rmz_version: "3.1.1"
+          testing: false
+
+      # ==================== Checkout Repository ====================
+      - name: Checkout Repository
+        id: checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Select the Android 16 6.12.38 lock
+        id: profile
+        if: env.GKI_61238 == 'true'
+        run: |
+          cp config/upstream-lock.json "$RUNNER_TEMP/gki-default-lock.json"
+          cp config/upstream-lock-6.12.38.json config/upstream-lock.json
+          echo "PROFILE=$GITHUB_WORKSPACE/build-helpers/6.12.38" >> "$GITHUB_ENV"
+          echo "LOCK=$GITHUB_WORKSPACE/config/upstream-lock.json" >> "$GITHUB_ENV"
+          echo "VPNHIDE_SRC=$GITHUB_WORKSPACE/locked/vpnhide" >> "$GITHUB_ENV"
+          echo "NOMOUNT_SRC=$GITHUB_WORKSPACE/locked/nomount/kernel/src" >> "$GITHUB_ENV"
+          mkdir -p locked build-evidence
+          python3 -B build-helpers/6.12.38/test-verify.py
+          echo "RADIO_MODULES=$GITHUB_WORKSPACE/locked/radio-6.12.38" >> "$GITHUB_ENV"
+          echo "KMI_SUFFIX=-KMI-Bypass" >> "$GITHUB_ENV"
+
+      # ==================== Initialize Build Environment ====================
+      - name: Initialize Build Environment
+        id: initialize
+        run: |
+          CONFIG="${{ inputs.android_version }}-${{ inputs.kernel_version }}-${{ inputs.sub_level }}"
+          KERNEL_ROOT="$GITHUB_WORKSPACE/$CONFIG"
+          mkdir -p "$KERNEL_ROOT"
+
+          cat >> $GITHUB_ENV << EOF
+          CONFIG=$CONFIG
+          KERNEL_ROOT=$KERNEL_ROOT
+          DEFCONFIG=$KERNEL_ROOT/common/arch/arm64/configs/gki_defconfig
+          SUSFS4KSU=$GITHUB_WORKSPACE/susfs4ksu
+          KERNEL_PATCHES=$GITHUB_WORKSPACE/kernel_patches
+          SUKISU_PATCHES=$GITHUB_WORKSPACE/SukiSU_patch
+          ZZH_PATCHES=$GITHUB_WORKSPACE
+          ANYKERNEL3=$GITHUB_WORKSPACE/AnyKernel3
+          ACTION_BUILD=$GITHUB_WORKSPACE/Action-Build
+          AVBTOOL=$GITHUB_WORKSPACE/kernel-build-tools/linux-x86/bin/avbtool
+          MKBOOTIMG=$GITHUB_WORKSPACE/mkbootimg/mkbootimg.py
+          UNPACK_BOOTIMG=$GITHUB_WORKSPACE/mkbootimg/unpack_bootimg.py
+          BOOT_SIGN_KEY_PATH=$GITHUB_WORKSPACE/kernel-build-tools/linux-x86/share/avb/testkey_rsa2048.pem
+          EOF
+
+          mkdir -p "$GITHUB_WORKSPACE/git-repo"
+          curl -L https://storage.googleapis.com/git-repo-downloads/repo -o "$GITHUB_WORKSPACE/git-repo/repo"
+          chmod 0755 "$GITHUB_WORKSPACE/git-repo/repo"
+          echo "$GITHUB_WORKSPACE/git-repo" >> "$GITHUB_PATH"
+          echo "REPO=$GITHUB_WORKSPACE/git-repo/repo" >> $GITHUB_ENV
+
+      # ==================== Display Configuration Info ====================
+      - name: Display Configuration Info
+        id: show_config
+        run: |
+          CONFIG_FILE="$GITHUB_WORKSPACE/config/config"
+          if [ -f "$CONFIG_FILE" ]; then
+            echo "Loading configuration file: $CONFIG_FILE"
+            cat "$CONFIG_FILE"
+          fi
+
+      # ==================== Install Build Dependencies ====================
+      - name: Install Build Dependencies
+        id: dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ccache python3 git curl build-essential libssl-dev bison flex libelf-dev dwarves
+
+      # ==================== Configure ccache ====================
+      - name: Configure ccache
+        id: ccache
+        run: |
+          mkdir -p ~/.cache/bazel
+          ccache --version
+          ccache --max-size=2G
+          ccache --set-config=compression=true
+          echo "CCACHE_DIR=$HOME/.ccache" >> $GITHUB_ENV
+
+      # ==================== Restore ccache Cache ====================
+      - name: Restore ccache Cache
+        id: cache_restore
+        uses: actions/cache@v5
+        with:
+          path: ~/.ccache
+          key: ${{ inputs.android_version }}-${{ inputs.kernel_version }}-${{ inputs.sub_level }}-ccache-${{ github.sha }}
+          restore-keys: |
+            ${{ inputs.android_version }}-${{ inputs.kernel_version }}-${{ inputs.sub_level }}-ccache-
+
+      # ==================== Cache Toolchain ====================
+      - name: Cache Toolchain
+        if: env.GKI_61238 != 'true'
+        id: cache-toolchain
+        uses: actions/cache@v5
+        with:
+          path: |
+            kernel-build-tools
+            mkbootimg
+          key: toolchain-${{ runner.os }}-v1
+
+      # ==================== Download Toolchain ====================
+      - name: Download Toolchain
+        id: toolchain
+        if: env.GKI_61238 != 'true' && steps.cache-toolchain.outputs.cache-hit != 'true'
+        run: |
+          AOSP_MIRROR=https://android.googlesource.com
+          BRANCH=main-kernel-build-2024
+          git clone $AOSP_MIRROR/kernel/prebuilts/build-tools -b $BRANCH --depth 1 kernel-build-tools
+          git clone $AOSP_MIRROR/platform/system/tools/mkbootimg -b $BRANCH --depth 1 mkbootimg
+
+      # ==================== Generate Signing Key ====================
+      - name: Generate Signing Key
+        id: signing_key
+        if: env.GKI_61238 != 'true'
+        run: |
+          openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 > $BOOT_SIGN_KEY_PATH
+
+      # ==================== Configure Git ====================
+      - name: Configure Git
+        id: git_config
+        run: |
+          git config --global user.name "BuildBot"
+          git config --global user.email "BuildGkiKernel@gmail.com"
+
+      # ==================== Clone Dependencies ====================
+      - name: Clone Dependencies
+        id: sources_checkout
+        run: |
+          SUSFS_BRANCH="gki-${{ inputs.android_version }}-${{ inputs.kernel_version }}"
+
+          echo "克隆 AnyKernel3..."
+          bash "$GITHUB_WORKSPACE/build-helpers/checkout-locked-dependency.sh" anykernel3 AnyKernel3
+          if [ -f "$GITHUB_WORKSPACE/build-helpers/anykernel.sh" ]; then
+            cp "$GITHUB_WORKSPACE/build-helpers/anykernel.sh" AnyKernel3/anykernel.sh
+          fi
+          python3 "$GITHUB_WORKSPACE/build-helpers/test-anykernel-installer.py" AnyKernel3
+          echo "AK3_REVISION=$(git -C AnyKernel3 rev-parse HEAD)" >> "$GITHUB_ENV"
+          rm -rf AnyKernel3/.git
+
+          echo "克隆 SUSFS (分支: $SUSFS_BRANCH)..."
+          # BakaSU/ReSukiSU 使用 simonpunk 的原版 SUSFS
+          if [ "$SUSFS_BRANCH" = "gki-android12-5.10" ] || [ "$GKI_61238" = true ]; then
+            bash "$GITHUB_WORKSPACE/build-helpers/checkout-locked-dependency.sh" susfs susfs4ksu
+          else
+            git clone https://gitlab.com/simonpunk/susfs4ksu.git -b "$SUSFS_BRANCH"
+          fi
+          # Pin ke commit yang sudah diverifikasi sukses (prevents drift)
+          cd susfs4ksu
+          SUSFS_PINNED=$(grep "^${SUSFS_BRANCH}=" "$GITHUB_WORKSPACE/config/config" 2>/dev/null | cut -d= -f2)
+          if [ -n "$SUSFS_PINNED" ]; then
+            echo "固定 SUSFS 到提交: $SUSFS_PINNED"
+            git checkout "$SUSFS_PINNED"
+          fi
+          cd ..
+
+          # 检查是否启用自定义提交
+          CONFIG_FILE="config/config"
+          if [ -f "$CONFIG_FILE" ]; then
+            CUSTOM_ENABLED=$(grep "^custom=" "$CONFIG_FILE" | cut -d'=' -f2)
+            if [ "$CUSTOM_ENABLED" == "true" ]; then
+              CUSTOM_COMMIT=$(grep "^${SUSFS_BRANCH}=" "$CONFIG_FILE" | cut -d'=' -f2)
+              if [ -n "$CUSTOM_COMMIT" ]; then
+                echo "切换 SUSFS 到自定义提交: $CUSTOM_COMMIT"
+                cd susfs4ksu
+                git checkout "$CUSTOM_COMMIT"
+                cd ..
+              fi
+            fi
+          fi
+
+          SUSFS_LATEST_COMMIT_DATE=$(git -C susfs4ksu log -1 --date=format:'%Y-%m-%d %H:%M:%S %z' --format='%cd')
+          echo "SUSFS_LATEST_COMMIT_DATE=$SUSFS_LATEST_COMMIT_DATE" >> $GITHUB_ENV
+          echo "SUSFS 仓库最新提交日期: $SUSFS_LATEST_COMMIT_DATE"
+
+          echo "准备补丁资源..."
+          bash "$GITHUB_WORKSPACE/build-helpers/checkout-locked-dependency.sh" kernel_patches kernel_patches
+          bash "$GITHUB_WORKSPACE/build-helpers/checkout-locked-dependency.sh" sukisu_patches SukiSU_patch
+          echo "使用当前仓库补丁目录: $ZZH_PATCHES"
+          bash "$GITHUB_WORKSPACE/build-helpers/checkout-locked-dependency.sh" action_build Action-Build
+          if [ "$GKI_61238" = true ]; then
+            bash build-helpers/checkout-locked-dependency.sh nomount locked/nomount
+            bash build-helpers/checkout-locked-dependency.sh vpnhide locked/vpnhide
+            curl -fLsS --retry 4 "https://raw.githubusercontent.com/google/bbr/$(jq -r .bbr3.commit "$LOCK")/net/ipv4/tcp_bbr3.c" -o locked/tcp_bbr3.c
+            echo "$(jq -r .bbr3.sha256 "$LOCK")  locked/tcp_bbr3.c" | sha256sum -c -
+          fi
+
+      - name: Verify 27 original Google radio modules for the Android 16 KMI 5 test
+        id: radio_sources
+        if: env.GKI_61238 == 'true'
+        run: python3 -B "$PROFILE/boot/radio.py" fetch "$RADIO_MODULES"
+
+      # ==================== Sync Android Kernel Source ====================
+      - name: Sync Android Kernel Source
+        id: sources
+        working-directory: ${{ env.KERNEL_ROOT }}
+        run: |
+          # Clone GCC toolchain (for 5.x kernels)
+          if [ "$GKI_61238" != true ]; then
+            git clone https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-gnu-6.4.1.git gcc
+          fi
+
+          FORMATTED_BRANCH="${{ inputs.android_version }}-${{ inputs.kernel_version }}-${{ inputs.os_patch_level }}"
+          echo "Initializing repo, branch: common-${FORMATTED_BRANCH}"
+
+          if [ "$GKI_61238" = true ]; then
+            "$REPO" init --depth=1 -u https://android.googlesource.com/kernel/manifest -b "common-${FORMATTED_BRANCH}" --no-use-superproject
+            test "$(git -C .repo/manifests rev-parse HEAD)" = "$(jq -r .manifest.commit "$LOCK")"
+            "$REPO" sync -c -j4 --no-tags --no-clone-bundle --retry-fetches=3
+            test "$(git -C common rev-parse HEAD)" = "$(jq -r .kernel.commit "$LOCK")"
+            grep -qx 'SUBLEVEL = 38' common/Makefile
+            "$REPO" manifest -r -o "$GITHUB_WORKSPACE/build-evidence/manifest.xml"
+            cp "$DEFCONFIG" "$DEFCONFIG.orig"
+            exit 0
+          fi
+          $REPO init --depth=1 -u https://android.googlesource.com/kernel/manifest -b common-${FORMATTED_BRANCH} --repo-rev=v2.16
+
+          # Check for deprecated branches
+          REMOTE_BRANCH=$(git ls-remote https://android.googlesource.com/kernel/common ${FORMATTED_BRANCH})
+          DEFAULT_MANIFEST_PATH=.repo/manifests/default.xml
+
+          if grep -q deprecated <<< $REMOTE_BRANCH; then
+            echo "Deprecated branch detected: $FORMATTED_BRANCH"
+            sed -i "s/\"${FORMATTED_BRANCH}\"/\"deprecated\/${FORMATTED_BRANCH}\"/g" $DEFAULT_MANIFEST_PATH
+          fi
+
+          $REPO --trace sync -c -j$(nproc --all) --no-tags --fail-fast
+          echo "REMOTE_BRANCH=$REMOTE_BRANCH" >> $GITHUB_ENV
+
+      # ==================== Apply Stock Defconfig Camouflage ====================
+      - name: Apply Stock Defconfig Camouflage
+        id: stock_config
+        run: |
+          STOCK_SRC="$GITHUB_WORKSPACE/config/stock_defconfig"
+          STOCK_DST="$KERNEL_ROOT/common/arch/arm64/configs/stock_defconfig"
+
+          if [ ! -f "$STOCK_SRC" ]; then
+            echo "No $STOCK_SRC found, skipping stock config camouflage."
+            exit 0
+          fi
+
+          mkdir -p "$(dirname "$STOCK_DST")"
+          if ! cp "$STOCK_SRC" "$STOCK_DST"; then
+            echo "::error::Failed to copy stock_defconfig: $STOCK_SRC -> $STOCK_DST"
+            exit 1
+          fi
+          echo "Copied stock_defconfig -> $STOCK_DST"
+
+          NEW_RULE='$(obj)/config_data: arch/arm64/configs/stock_defconfig FORCE'
+          OLD_RULE='$(obj)/config_data: $(KCONFIG_CONFIG) FORCE'
+          TARGET_MAKEFILE="$KERNEL_ROOT/common/kernel/Makefile"
+
+          if [ ! -f "$TARGET_MAKEFILE" ]; then
+            echo "::error::Makefile not found: $TARGET_MAKEFILE"
+            exit 1
+          fi
+
+          if grep -qF "$NEW_RULE" "$TARGET_MAKEFILE"; then
+            echo "config_data rule already set to stock_defconfig, skipping."
+          elif grep -qF "$OLD_RULE" "$TARGET_MAKEFILE"; then
+            sed -i 's|\$(obj)/config_data: \$(KCONFIG_CONFIG) FORCE|$(obj)/config_data: arch/arm64/configs/stock_defconfig FORCE|' "$TARGET_MAKEFILE"
+            echo "Replaced config_data rule in: $TARGET_MAKEFILE"
+          else
+            echo "::error::Rule not found in $TARGET_MAKEFILE: $OLD_RULE"
+            exit 1
+          fi
+
+          # 仅允许两种状态：已是新规则 / 命中旧规则并替换；其它情况一律报错
+          if grep -qF "$NEW_RULE" "$TARGET_MAKEFILE"; then
+            echo "config_data 规则已是 stock_defconfig，跳过。"
+          elif grep -qF "$OLD_RULE" "$TARGET_MAKEFILE"; then
+            sed -i 's|\$(obj)/config_data: \$(KCONFIG_CONFIG) FORCE|$(obj)/config_data: arch/arm64/configs/stock_defconfig FORCE|' "$TARGET_MAKEFILE"
+            echo "已替换 config_data 规则: $TARGET_MAKEFILE"
+          else
+            echo "::error::未在 $TARGET_MAKEFILE 找到规则: $OLD_RULE"
+            exit 1
+          fi
+
+      # ==================== Extract Actual Sublevel ====================
+      - name: Extract Actual Sublevel
+        id: sublevel
+        run: |
+          ACTUAL_SUBLEVEL="${{ inputs.sub_level }}"
+          if [[ -f "$KERNEL_ROOT/common/Makefile" ]]; then
+            EXTRACTED=$(grep '^SUBLEVEL = ' "$KERNEL_ROOT/common/Makefile" | awk '{print $3}')
+            [[ -n "$EXTRACTED" ]] && ACTUAL_SUBLEVEL="$EXTRACTED"
+          fi
+          echo "ACTUAL_SUBLEVEL=$ACTUAL_SUBLEVEL" >> $GITHUB_ENV
+          echo "Actual Sublevel: $ACTUAL_SUBLEVEL"
+
+      # ==================== Fix glibc 2.38 Compatibility ====================
+      - name: Fix glibc 2.38 Compatibility
+        id: glibc
+        working-directory: ${{ env.KERNEL_ROOT }}/common
+        run: |
+          RAW_SUB="$ACTUAL_SUBLEVEL"
+          [[ ! "$RAW_SUB" =~ ^[0-9]+$ ]] && CURRENT_SUB=99999 || CURRENT_SUB=$RAW_SUB
+
+          NEEDS_FIX=false
+          if [[ "${{ inputs.android_version }}" == "android13" && "${{ inputs.kernel_version }}" == "5.10" && $CURRENT_SUB -le 186 ]] ||
+             [[ "${{ inputs.android_version }}" == "android13" && "${{ inputs.kernel_version }}" == "5.15" && $CURRENT_SUB -le 119 ]] ||
+             [[ "${{ inputs.android_version }}" == "android14" && "${{ inputs.kernel_version }}" == "6.1" && $CURRENT_SUB -le 43 ]]; then
+            NEEDS_FIX=true
+          fi
+
+          if [ "$NEEDS_FIX" = true ]; then
+            GLIBC_VERSION=$(ldd --version 2>/dev/null | head -n 1 | awk '{print $NF}')
+            if [ "$(printf '%s\n' "2.38" "$GLIBC_VERSION" | sort -V | head -n1)" = "2.38" ]; then
+              echo "Applying glibc 2.38 compatibility fix..."
+              sed -i '/\$(Q)\$(MAKE) -C \$(SUBCMD_SRC) OUTPUT=\$(abspath \$(dir \$@))\/ \$(abspath \$@)/s//$(Q)$(MAKE) -C $(SUBCMD_SRC) EXTRA_CFLAGS="$(CFLAGS)" OUTPUT=$(abspath $(dir $@))\/ $(abspath $@)/' tools/bpf/resolve_btfids/Makefile 2>/dev/null || true
+
+              if [[ "${{ inputs.kernel_version }}" == "5.10" || "${{ inputs.kernel_version }}" == "5.15" ]]; then
+                sed -i '/char \*buf = NULL;/a int i;' tools/lib/subcmd/parse-options.c 2>/dev/null || true
+                sed -i 's/for (int i = 0; subcommands\[i\]; i++) {/for (i = 0; subcommands[i]; i++) {/' tools/lib/subcmd/parse-options.c 2>/dev/null || true
+                sed -i '/if (subcommands) {/a int i;' tools/lib/subcmd/parse-options.c 2>/dev/null || true
+                sed -i 's/for (int i = 0; subcommands\[i\]; i++)/for (i = 0; subcommands[i]; i++)/' tools/lib/subcmd/parse-options.c 2>/dev/null || true
+              fi
+            fi
+          fi
+
+      # ==================== Add OnePlus 8E Processor Support ====================
+      - name: Add OnePlus 8E Processor Support
+        id: oneplus
+        if: inputs.supp_op
+        working-directory: ${{ env.KERNEL_ROOT }}/common/drivers
+        run: |
+          echo "Downloading OnePlus 8E support patch..."
+          curl -LSs "https://github.com/zzh20188/GKI_KernelSU_SUSFS/raw/refs/heads/dev/hmbird_patch.c" -o hmbird_patch.c
+          echo "obj-y += hmbird_patch.o" >> Makefile
+
+      # ==================== Resolve KernelSU Branch ====================
+      - name: Resolve KernelSU Branch
+        id: ksu-branch
+        env:
+          branch_input: ${{ inputs.ksu_branch }}
+        run: |
+          # The Android 16 matrix passes "main". This target always uses its reviewed pin.
+          if [ "$GKI_61238" = true ] && [ "$branch_input" = main ]; then
+            branch_input=""
+          fi
+          if [ -n "$branch_input" ]; then
+            BRANCH="${branch_input#-s }"
+            echo "Using custom branch/commit: $BRANCH"
+          else
+            BRANCH=$(python3 -c 'import json; print(json.load(open("config/upstream-lock.json"))["bakasu"]["commit"])')
+          fi
+
+          echo "BRANCH=$BRANCH" >> $GITHUB_ENV
+          echo "KSU Branch: $BRANCH"
+
+      # ==================== Integrate KernelSU (BakaSU) ====================
+      - name: Integrate KernelSU (BakaSU)
+        id: integrate_ksu
+        working-directory: ${{ env.KERNEL_ROOT }}
+        run: |
+          echo "Integrating BakaSU (Variant: ${{ inputs.ksu_variant }})..."
+          SETUP_REV=d5e9e025b8b49155f8014684d64c91742b465f65
+          SETUP_SHA=a2aa30891ea57592abe0e4fb871205a7fdafb0548644d4666a4dd9d30bfce8a4
+          if [ "$GKI_61238" = true ]; then
+            SETUP_REV=$(jq -r .bakasu.commit "$LOCK")
+            SETUP_SHA=$(jq -r .bakasu.setup_sha256 "$LOCK")
+            test "$BRANCH" = "$SETUP_REV"
+          fi
+          curl -fLSs --retry 4 "https://raw.githubusercontent.com/Baka-SU/BakaSU/$SETUP_REV/kernel/setup.sh" -o setup.sh
+          echo "$SETUP_SHA  setup.sh" | sha256sum -c -
+          bash setup.sh "$BRANCH"
+          rm -f setup.sh
+
+          if [[ "$BRANCH" =~ ^[0-9a-f]{40}$ ]] && [ "$(git -C KernelSU rev-parse HEAD)" != "$BRANCH" ]; then
+            echo "::error::BakaSU setup did not select the requested commit"
+            exit 1
+          fi
+          if [ -d "KernelSU/.git" ]; then
+            # Only record this calculation for the pinned Kbuild formula and a full checkout.
+            if grep -Fq 'expr 30000 + $(KSU_LOCAL_VERSION) + 700' KernelSU/kernel/Kbuild &&
+               [ "$(git -C KernelSU rev-parse --is-shallow-repository)" = false ]; then
+              echo "KSU_VERSION_CODE=$((30700 + $(git -C KernelSU rev-list --count HEAD)))" >> "$GITHUB_ENV"
+            fi
+            KSU_LATEST_COMMIT_DATE=$(git -C KernelSU log -1 --date=format:'%Y-%m-%d %H:%M:%S %z' --format='%cd')
+            echo "KSU_LATEST_COMMIT_DATE=$KSU_LATEST_COMMIT_DATE" >> $GITHUB_ENV
+            echo "KSU latest commit date: $KSU_LATEST_COMMIT_DATE"
+          else
+            echo "KSU_LATEST_COMMIT_DATE=Unknown" >> $GITHUB_ENV
+          fi
+
+      # ==================== Pre-check Merge Conflict Markers ====================
+      - name: Pre-check Merge Conflict Markers
+        id: conflict_check
+        if: always()
+        working-directory: ${{ env.KERNEL_ROOT }}
+        run: |
+          echo "Scanning for unresolved conflict markers..."
+          CONFLICT_FILES=$(grep -rnlE '^<<<<<<< |^>>>>>>> ' common/ 2>/dev/null | grep -vE '\.(md|rst|txt|py|html)$' || true)
+          if [ -n "$CONFLICT_FILES" ]; then
+            echo "::error::Merge conflict markers detected! The following files have unresolved conflicts:"
+            echo "$CONFLICT_FILES" | head -20
+            echo "::error::Resolve all conflicts before building."
+            exit 1
+          fi
+          echo "No conflict markers detected, proceeding."
+
+      # ==================== Apply SUSFS Patches ====================
+      - name: Apply SUSFS Patches
+        id: susfs
+        if: inputs.enable_susfs
+        working-directory: ${{ env.KERNEL_ROOT }}
+        run: |
+          echo "应用 SUSFS 补丁..."
+
+          cp $SUSFS4KSU/kernel_patches/50_add_susfs_in_gki-${{ inputs.android_version }}-${{ inputs.kernel_version }}.patch ./common/
+          cp $SUSFS4KSU/kernel_patches/fs/* ./common/fs/
+          cp $SUSFS4KSU/kernel_patches/include/linux/* ./common/include/linux/
+
+          case "${{ inputs.ksu_variant }}" in
+            "Official")
+              cd ./KernelSU
+              cp $SUSFS4KSU/kernel_patches/KernelSU/10_enable_susfs_for_ksu.patch ./
+              # 兼容旧版补丁：仅当补丁仍只修改 kernel/Makefile 时，才替换为 kernel/Kbuild
+              if grep -q '^diff --git a/kernel/Makefile b/kernel/Makefile' ./10_enable_susfs_for_ksu.patch \
+                && ! grep -q '^diff --git a/kernel/Kbuild b/kernel/Kbuild' ./10_enable_susfs_for_ksu.patch; then
+                sed -i 's|kernel/Makefile|kernel/Kbuild|g' ./10_enable_susfs_for_ksu.patch
+              fi
+              patch -p1 --forward < 10_enable_susfs_for_ksu.patch || true
+
+              cd ..
+              ;;
+            "Next"|"SukiSU"|"ReSukiSU"|"BakaSU")
+              echo "Next/SukiSU/ReSukiSU/BakaSU 使用内置 SUSFS 支持"
+              ;;
+          esac
+
+          cd $KERNEL_ROOT/common
+          CURRENT_SUB="$ACTUAL_SUBLEVEL"
+          if [[ ! "$CURRENT_SUB" =~ ^[0-9]+$ ]]; then
+            CURRENT_SUB=99999
+          fi
+
+          # 在应用主补丁前临时调整源码上下文，替代已归档的 wild 修复小补丁
+          if [[ "${{ inputs.android_version }}" == "android12" && "${{ inputs.kernel_version }}" == "5.10" ]]; then
+            if [[ "$CURRENT_SUB" -le 43 ]]; then
+              echo "临时调整 Android 12 5.10 base.c 上下文"
+              perl -i -pe 's/(int|size_t)\s+this_len\s*=\s*min_t\s*\(\s*\1\s*,/size_t this_len = min_t(size_t,/;' fs/proc/base.c
+            fi
+            if [[ "$CURRENT_SUB" -le 117 ]]; then
+              echo "临时调整 Android 12 5.10 fdinfo.c 上下文"
+              sed -i '/^[[:space:]]*\/\*$/,/^[[:space:]]*u32 mask = mark->mask & IN_ALL_EVENTS;$/d' fs/notify/fdinfo.c
+              perl -i -pe 's/\bmask,\s*mark->ignored_mask/inotify_mark_user_mask(mark)/g' fs/notify/fdinfo.c
+              perl -i -pe 's/ignored_mask:%x/ignored_mask:0/g' fs/notify/fdinfo.c
+            fi
+          fi
+
+          if [[ "${{ inputs.android_version }}" == "android13" && "${{ inputs.kernel_version }}" == "5.10" ]]; then
+            if [[ "$CURRENT_SUB" -le 107 ]]; then
+              echo "临时调整 Android 13 5.10 fdinfo.c 上下文"
+              sed -i '/^[[:space:]]*\/\*$/,/^[[:space:]]*u32 mask = mark->mask & IN_ALL_EVENTS;$/d' fs/notify/fdinfo.c
+              perl -i -pe 's/\bmask,\s*mark->ignored_mask/inotify_mark_user_mask(mark)/g' fs/notify/fdinfo.c
+              perl -i -pe 's/ignored_mask:%x/ignored_mask:0/g' fs/notify/fdinfo.c
+            fi
+          fi
+
+          if [[ "${{ inputs.android_version }}" == "android13" && "${{ inputs.kernel_version }}" == "5.15" ]]; then
+            if [[ "$CURRENT_SUB" -le 41 ]]; then
+              echo "临时调整 Android 13 5.15 namespace.c/open.c/fdinfo.c 上下文"
+              if ! grep -qF '#include <linux/mnt_idmapping.h>' fs/namespace.c; then
+                sed -i '/^#include <linux\/shmem_fs.h>$/a #include <linux/mnt_idmapping.h>' fs/namespace.c
+              fi
+              if ! grep -qF '#include <linux/mnt_idmapping.h>' fs/open.c; then
+                sed -i '/^#include <linux\/compat.h>$/a #include <linux/mnt_idmapping.h>' fs/open.c
+              fi
+              sed -i '/^[[:space:]]*\/\*$/,/^[[:space:]]*u32 mask = mark->mask & IN_ALL_EVENTS;$/d' fs/notify/fdinfo.c
+              perl -i -pe 's/\bmask,\s*mark->ignored_mask/inotify_mark_user_mask(mark)/g' fs/notify/fdinfo.c
+              perl -i -pe 's/ignored_mask:%x/ignored_mask:0/g' fs/notify/fdinfo.c
+            fi
+          fi
+
+          if [[ "${{ inputs.android_version }}" == "android14" && "${{ inputs.kernel_version }}" == "6.1" ]]; then
+            if [[ "$CURRENT_SUB" -le 25 ]] && ! grep -qF '#include <trace/hooks/sched.h>' fs/proc/base.c; then
+              echo "临时调整 Android 14 6.1 sched.h 上下文"
+              sed -i '/^#include <trace\/events\/oom.h>$/a #include <trace/hooks/sched.h>' fs/proc/base.c
+            fi
+            if [[ "$CURRENT_SUB" -le 141 ]] && ! grep -qF '#include <linux/dma-buf.h>' fs/proc/base.c; then
+              echo "临时调整 Android 14 6.1 dma-buf.h 上下文"
+              sed -i '/^#include <linux\/cpufreq_times.h>$/a #include <linux/dma-buf.h>' fs/proc/base.c
+            fi
+            if [[ "$CURRENT_SUB" -ge 157 ]]; then
+              echo "临时调整 Android 14 6.1 namespace.c 上下文"
+              sed -i '/^#include <trace\/hooks\/blk.h>$/d' fs/namespace.c
+            fi
+          fi
+
+          if [[ "${{ inputs.android_version }}" == "android15" && "${{ inputs.kernel_version }}" == "6.6" ]]; then
+            if [[ "$CURRENT_SUB" -le 30 ]] && ! grep -qF 'last_vma_end = vma->vm_end;' fs/proc/task_mmu.c; then
+              echo "临时调整 Android 15 6.6 task_mmu.c 上下文"
+              sed -i '/smap_gather_stats(vma, &mss, last_vma_end);/a\last_vma_end = vma->vm_end;' fs/proc/task_mmu.c
+            fi
+            if [[ "$CURRENT_SUB" -le 92 ]] && ! grep -qF '#include <linux/dma-buf.h>' fs/proc/base.c; then
+              echo "临时调整 Android 15 6.6 base.c 上下文"
+              sed -i '/^#include <linux\/cpufreq_times.h>$/a #include <linux/dma-buf.h>' fs/proc/base.c
+            fi
+            if [[ "$CURRENT_SUB" -le 57 ]] && ! grep -qF '#include <linux/zswap.h>' mm/memory.c; then
+              echo "临时调整 Android 15 6.6 memory.c 上下文"
+              sed -i '/^#include <linux\/sched\/sysctl.h>$/a #include <linux/zswap.h>' mm/memory.c
+            fi
+          fi
+
+          if [[ "${{ inputs.android_version }}" == "android16" && "${{ inputs.kernel_version }}" == "6.12" ]]; then
+            if [[ "$CURRENT_SUB" -ge 58 ]]; then
+              echo "临时调整 Android 16 6.12 exec.c 上下文"
+              sed -i '/^#include <linux\/dma-buf.h>$/d' fs/exec.c
+            fi
+          fi
+
+          if [ "$GKI_61238" = true ]; then
+            python3 "$PROFILE/prepare.py" susfs
+          fi
+          patch -p1 --batch < 50_add_susfs_in_gki-${{ inputs.android_version }}-${{ inputs.kernel_version }}.patch
+
+          # 主补丁应用后还原临时上下文，避免无关源码差异保留到最终产物
+          if [[ "${{ inputs.android_version }}" == "android12" && "${{ inputs.kernel_version }}" == "5.10" ]]; then
+            if [[ "$CURRENT_SUB" -le 43 ]]; then
+              echo "还原 Android 12 5.10 base.c 临时调整"
+              sed -i 's/^size_t this_len = min_t(size_t, count, PAGE_SIZE);$/int this_len = min_t(int, count, PAGE_SIZE);/' fs/proc/base.c
+            fi
+            if [[ "$CURRENT_SUB" -le 117 ]]; then
+              echo "还原 Android 12 5.10 fdinfo.c 临时调整"
+              perl -i -pe 's/^(\s+if \(inode\) \{)/$1\n\t\t\/\*\n\t\t * IN_ALL_EVENTS represents all of the mask bits\n\t\t * that we expose to userspace.  There is at\n\t\t * least one bit (FS_EVENT_ON_CHILD) which is\n\t\t * used only internally to the kernel.\n\t\t *\/\n\t\tu32 mask = mark->mask & IN_ALL_EVENTS;/m' fs/notify/fdinfo.c
+              perl -i -pe 's/\binotify_mark_user_mask\(mark\)/mask, mark->ignored_mask/g' fs/notify/fdinfo.c
+              perl -i -pe 's/ignored_mask:0/ignored_mask:%x/g' fs/notify/fdinfo.c
+            fi
+          fi
+
+          if [[ "${{ inputs.android_version }}" == "android13" && "${{ inputs.kernel_version }}" == "5.10" ]]; then
+            if [[ "$CURRENT_SUB" -le 107 ]]; then
+              echo "还原 Android 13 5.10 fdinfo.c 临时调整"
+              perl -i -pe 's/^(\s+if \(inode\) \{)/$1\n\t\t\/\*\n\t\t * IN_ALL_EVENTS represents all of the mask bits\n\t\t * that we expose to userspace.  There is at\n\t\t * least one bit (FS_EVENT_ON_CHILD) which is\n\t\t * used only internally to the kernel.\n\t\t *\/\n\t\tu32 mask = mark->mask & IN_ALL_EVENTS;/m' fs/notify/fdinfo.c
+              perl -i -pe 's/\binotify_mark_user_mask\(mark\)/mask, mark->ignored_mask/g' fs/notify/fdinfo.c
+              perl -i -pe 's/ignored_mask:0/ignored_mask:%x/g' fs/notify/fdinfo.c
+            fi
+          fi
+
+          if [[ "${{ inputs.android_version }}" == "android13" && "${{ inputs.kernel_version }}" == "5.15" ]]; then
+            if [[ "$CURRENT_SUB" -le 41 ]]; then
+              echo "还原 Android 13 5.15 临时调整"
+              sed -i '/#include <linux\/mnt_idmapping.h>$/d' fs/namespace.c
+              sed -i '/#include <linux\/mnt_idmapping.h>$/d' fs/open.c
+              perl -i -pe 's/^(\s+if \(inode\) \{)/$1\n\t\t\/\*\n\t\t * IN_ALL_EVENTS represents all of the mask bits\n\t\t * that we expose to userspace.  There is at\n\t\t * least one bit (FS_EVENT_ON_CHILD) which is\n\t\t * used only internally to the kernel.\n\t\t *\/\n\t\tu32 mask = mark->mask & IN_ALL_EVENTS;/m' fs/notify/fdinfo.c
+              perl -i -pe 's/\binotify_mark_user_mask\(mark\)/mask, mark->ignored_mask/g' fs/notify/fdinfo.c
+              perl -i -pe 's/ignored_mask:0/ignored_mask:%x/g' fs/notify/fdinfo.c
+              sed -i 's|i_uid_into_mnt(i_user_ns(&fi->inode), &fi->inode).val|i_uid_into_mnt(\&init_user_ns, \&fi->inode).val|g' fs/susfs.c
+              sed -i 's|i_uid_into_mnt(i_user_ns(inode), inode).val|i_uid_into_mnt(\&init_user_ns, inode).val|g' fs/susfs.c
+            fi
+          fi
+
+          if [[ "${{ inputs.android_version }}" == "android14" && "${{ inputs.kernel_version }}" == "6.1" ]]; then
+            if [[ "$CURRENT_SUB" -le 25 ]]; then
+              sed -i '/^#include <trace\/hooks\/sched.h>$/d' fs/proc/base.c
+            fi
+            if [[ "$CURRENT_SUB" -le 141 ]]; then
+              echo "还原 Android 14 6.1 base.c 临时调整"
+              sed -i '/^#include <linux\/dma-buf.h>$/d' fs/proc/base.c
+            fi
+            if [[ "$CURRENT_SUB" -ge 157 ]] && ! grep -qF '#include <trace/hooks/blk.h>' fs/namespace.c; then
+              echo "还原 Android 14 6.1 namespace.c 临时调整"
+              sed -i '/^#include "internal.h"$/a #include <trace/hooks/blk.h>' fs/namespace.c
+            fi
+          fi
+
+          if [[ "${{ inputs.android_version }}" == "android15" && "${{ inputs.kernel_version }}" == "6.6" ]]; then
+            # dma-buf.h is a permanent SUSFS requirement for <=92, NOT a temp context fix — never revert
+            if [[ "$CURRENT_SUB" -le 57 ]]; then
+              echo "还原 Android 15 6.6 memory.c 临时调整"
+              sed -i '/^#include <linux\/zswap.h>$/d' mm/memory.c
+            fi
+          fi
+
+          if [[ "${{ inputs.android_version }}" == "android16" && "${{ inputs.kernel_version }}" == "6.12" ]]; then
+            if [[ "$CURRENT_SUB" -ge 58 ]] && ! grep -qF '#include <linux/dma-buf.h>' fs/exec.c; then
+              echo "还原 Android 16 6.12 exec.c 临时调整"
+              sed -i '0,/^#include /s//#include <linux\/dma-buf.h>\n&/' fs/exec.c
+            fi
+          fi
+
+          if [ "${{ inputs.ksu_variant }}" == "Official" ] || [ "${{ inputs.ksu_variant }}" == "Next" ] || [ "${{ inputs.ksu_variant }}" == "SukiSU" ] || [ "${{ inputs.ksu_variant }}" == "ReSukiSU" ] || [ "${{ inputs.ksu_variant }}" == "BakaSU" ]; then
+            # Android 12 - 5.10 修复
+            if [[ "${{ inputs.android_version }}" == "android12" && "${{ inputs.kernel_version }}" == "5.10" ]]; then
+              # 修复 2024-11 分支: mmap.c 调用了 vm_flags_clear()，但同分支 mm.h 未提供 helper
+              if [[ "${{ inputs.os_patch_level }}" == "2024-11" ]] && grep -qF 'vm_flags_clear(new_vma, VM_PAD_MASK);' ./mm/mmap.c; then
+                sed -i 's/vm_flags_clear(new_vma, VM_PAD_MASK);/new_vma->vm_flags \&= ~VM_PAD_MASK;/' ./mm/mmap.c
+              fi
+              if [[ "$CURRENT_SUB" -le 209 ]]; then
+                sed -i -e 's/goto show_pad;/return 0;/' ./fs/proc/task_mmu.c
+              fi
+            fi
+
+            # Android 13 - 5.15 修复
+            if [[ "${{ inputs.android_version }}" == "android13" && "${{ inputs.kernel_version }}" == "5.15" ]]; then
+              # 修复 2024-11 分支: mmap.c 调用了 vm_flags_clear()，但同分支 mm.h 未提供 helper
+              if [[ "${{ inputs.os_patch_level }}" == "2024-11" ]] && grep -qF 'vm_flags_clear(new_vma, VM_PAD_MASK);' ./mm/mmap.c; then
+                sed -i 's/vm_flags_clear(new_vma, VM_PAD_MASK);/new_vma->vm_flags \&= ~VM_PAD_MASK;/' ./mm/mmap.c
+              fi
+              if [[ "$CURRENT_SUB" -le 148 && "${{ inputs.os_patch_level }}" != "2024-05" ]]; then
+                sed -i -e 's/goto show_pad;/return 0;/' ./fs/proc/task_mmu.c
+              fi
+              # 修复 5.15 LTS: task_mmu.c 头部 hunk 失配，导致 SUSFS 宏缺少声明
+              if grep -q 'SUSFS_IS_INODE_SUS_MAP\|SUSFS_IS_INODE_OPEN_REDIRECT' ./fs/proc/task_mmu.c && ! grep -qF '#include <linux/susfs_def.h>' ./fs/proc/task_mmu.c; then
+                if grep -qF '#include <linux/pkeys.h>' ./fs/proc/task_mmu.c; then
+                  sed -i '/#include <linux\/pkeys.h>/a #if defined(CONFIG_KSU_SUSFS_SUS_KSTAT) || defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)\n#include <linux\/susfs_def.h>\n#endif' ./fs/proc/task_mmu.c
+                elif grep -qF '#include <linux/uaccess.h>' ./fs/proc/task_mmu.c; then
+                  sed -i '/#include <linux\/uaccess.h>/a #if defined(CONFIG_KSU_SUSFS_SUS_KSTAT) || defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)\n#include <linux\/susfs_def.h>\n#endif' ./fs/proc/task_mmu.c
+                else
+                  sed -i '0,/^#include /s//#if defined(CONFIG_KSU_SUSFS_SUS_KSTAT) || defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)\n#include <linux\/susfs_def.h>\n#endif\n&/' ./fs/proc/task_mmu.c
+                fi
+                echo "已修复 Android 13 5.15 task_mmu.c 缺少 susfs_def.h 问题"
+              fi
+            fi
+
+            # Android 14 - 6.1 修复
+            if [[ "${{ inputs.android_version }}" == "android14" && "${{ inputs.kernel_version }}" == "6.1" ]]; then
+              if grep -q 'susfs_is_current_proc_umounted\|SUSFS_IS_INODE_SUS_MAP\|SUSFS_IS_INODE_OPEN_REDIRECT' ./fs/proc/base.c && ! grep -qF '#include <linux/susfs_def.h>' ./fs/proc/base.c; then
+                if grep -qF '#include <linux/dma-buf.h>' ./fs/proc/base.c; then
+                  sed -i '/#include <linux\/dma-buf.h>/a #if defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)\n#include <linux\/susfs_def.h>\n#endif' ./fs/proc/base.c
+                else
+                  sed -i '/#include <linux\/cpufreq_times.h>/a #if defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)\n#include <linux\/susfs_def.h>\n#endif' ./fs/proc/base.c
+                fi
+              fi
+              if [[ "$CURRENT_SUB" -le 75 && "${{ inputs.os_patch_level }}" != "2024-05" ]]; then
+                sed -i -e 's/goto show_pad;/return 0;/' ./fs/proc/task_mmu.c
+              fi
+              # 修复 6.1 LTS: SUSFS 补丁在 namespace.c 头部 hunk 因上下文不匹配而失败，
+              # 导致函数体中的 SUSFS 符号（DEFAULT_KSU_MNT_ID 等）未声明
+              if grep -q 'DEFAULT_KSU_MNT_ID\|susfs_mnt_id_ida' ./fs/namespace.c && ! grep -qF '#include <linux/susfs_def.h>' ./fs/namespace.c; then
+                echo "检测到 namespace.c 缺少 susfs_def.h，注入声明..."
+                sed -i '/#include <linux\/mnt_idmapping.h>/a #ifdef CONFIG_KSU_SUSFS_SUS_MOUNT\n#include <linux\/susfs_def.h>\n#endif' ./fs/namespace.c
+                if ! grep -q 'extern bool susfs_is_current_ksu_domain' ./fs/namespace.c; then
+                  sed -i '/#include "internal.h"/a \\n#ifdef CONFIG_KSU_SUSFS_SUS_MOUNT\nextern bool susfs_is_current_ksu_domain(void);\nextern struct static_key_true susfs_is_sdcard_android_data_not_decrypted;\n\n#define CL_COPY_MNT_NS BIT(25)\n\n#endif' ./fs/namespace.c
+                fi
+              fi
+            fi
+
+            # Android 15 - 6.6 修复
+            if [[ "${{ inputs.android_version }}" == "android15" && "${{ inputs.kernel_version }}" == "6.6" ]]; then
+              # 修复 6.6.50~6.6.97: fs/proc/base.c 头部 hunk 失配，导致 susfs_def.h 漏打
+              if grep -q 'AS_FLAGS_SUS_MAP\|susfs_is_current_proc_umounted\|SUSFS_IS_INODE_SUS_MAP\|SUSFS_IS_INODE_OPEN_REDIRECT' ./fs/proc/base.c && ! grep -qF 'susfs_def.h' ./fs/proc/base.c; then
+                if ! grep -qF '#include <linux/dma-buf.h>' ./fs/proc/base.c; then
+                  sed -i '/#include <linux\/cpufreq_times.h>/a #include <linux\/dma-buf.h>' ./fs/proc/base.c
+                fi
+                sed -i '/#include <linux\/dma-buf.h>/a #endif' ./fs/proc/base.c
+                sed -i '/#include <linux\/dma-buf.h>/a #include <linux\/susfs_def.h>' ./fs/proc/base.c
+                sed -i '/#include <linux\/dma-buf.h>/a #if defined(CONFIG_KSU_SUSFS_SUS_MAP) || defined(CONFIG_KSU_SUSFS_OPEN_REDIRECT)' ./fs/proc/base.c
+              fi
+              # 修复 6.6 早期分支: memory.c 头部上下文缺少 zswap.h，导致 SUSFS 头文件 hunk 漏打
+              if grep -q 'SUSFS_IS_INODE_SUS_MAP' ./mm/memory.c && ! grep -qF '#include <linux/susfs_def.h>' ./mm/memory.c; then
+                if grep -qF '#include <linux/zswap.h>' ./mm/memory.c; then
+                  sed -i '/#include <linux\/zswap.h>/a #ifdef CONFIG_KSU_SUSFS_SUS_MAP\n#include <linux\/susfs_def.h>\n#endif' ./mm/memory.c
+                else
+                  sed -i '/#include <linux\/sched\/sysctl.h>/a #ifdef CONFIG_KSU_SUSFS_SUS_MAP\n#include <linux\/susfs_def.h>\n#endif' ./mm/memory.c
+                fi
+              fi
+            fi
+
+            # Android 16 - 6.12 修复
+            if [[ "${{ inputs.android_version }}" == "android16" && "${{ inputs.kernel_version }}" == "6.12" ]]; then
+              # 修复 setuid_hook.c 重复定义
+              SETUID_HOOK="$KERNEL_ROOT/common/drivers/kernelsu/setuid_hook.c"
+              if [ -f "$SETUID_HOOK" ]; then
+                sed -i 's/defined(CONFIG_KSU_MANUAL_HOOK))/!defined(CONFIG_KSU_SUSFS) \&\& defined(CONFIG_KSU_MANUAL_HOOK))/' "$SETUID_HOOK"
+                echo "已修复 setuid_hook.c 重复定义问题"
+              fi
+
+              # 修复 6.12.58+: exec.c 头部上下文变化导致 SUSFS 补丁漏掉 susfs_def.h
+              if grep -q 'susfs_is_current_proc_umounted' ./fs/exec.c && ! grep -qF '#include <linux/susfs_def.h>' ./fs/exec.c; then
+                if grep -qF '#include <linux/dma-buf.h>' ./fs/exec.c; then
+                  sed -i '/#include <linux\/dma-buf.h>/a #ifdef CONFIG_KSU_SUSFS\n#include <linux\/susfs_def.h>\n#endif' ./fs/exec.c
+                else
+                  sed -i '/#include <linux\/ksm.h>/a #ifdef CONFIG_KSU_SUSFS\n#include <linux\/susfs_def.h>\n#endif' ./fs/exec.c
+                fi
+                echo "已修复 exec.c 缺少 susfs_def.h 问题"
+              fi
+            fi
+          fi
+
+      # ==================== Apply ZeroMount VFS (anchor-based) ====================
+      - name: Inject ZeroMount VFS Hooks
+        id: zeromount
+        if: inputs.add_zeromount && inputs.enable_susfs
+        working-directory: ${{ env.KERNEL_ROOT }}/common
+        run: |
+          SRC="$GITHUB_WORKSPACE/src/zeromount"
+          echo "=== ZeroMount anchor-based injection ==="
+
+          # 1. Copy zeromount source files (new files, no patching needed)
+          cp "$SRC/zeromount.c" fs/zeromount.c
+          cp "$SRC/zeromount.h" include/linux/zeromount.h
+          echo "  ✓ zeromount.c + zeromount.h copied"
+
+          # 2. Add Kconfig entry (idempotent)
+          if ! grep -q 'config ZEROMOUNT' fs/Kconfig; then
+            printf '\nconfig ZEROMOUNT\n	bool "ZeroMount Virtual Filesystem"\n	default y\n	help\n	  ZeroMount allows path redirection and virtual file injection\n	  without mounting filesystems.\n' >> fs/Kconfig
+            echo "  ✓ Kconfig updated"
+          fi
+
+          # 3. Add Makefile entry (idempotent)
+          grep -q 'CONFIG_ZEROMOUNT' fs/Makefile || \
+            printf 'obj-$(CONFIG_ZEROMOUNT)\t\t+= zeromount.o\n' >> fs/Makefile
+          echo "  ✓ Makefile updated"
+
+          # 4. Inject include + hooks per file (idempotent, anchor-based)
+          # Anchor: stable strings NOT modified by SUSFS
+
+          # --- fs/d_path.c ---
+          if ! grep -q '<linux/zeromount.h>' fs/d_path.c; then
+            sed -i '/^#include <linux\/prefetch.h>$/a #ifdef CONFIG_ZEROMOUNT\n#include <linux/zeromount.h>\n#endif' fs/d_path.c
+          fi
+          if ! grep -q 'zeromount_get_static_vpath' fs/d_path.c; then
+            printf '#ifdef CONFIG_ZEROMOUNT\n\tif (path->dentry && d_backing_inode(path->dentry)) {\n\t\tchar *v_path = zeromount_get_static_vpath(d_backing_inode(path->dentry));\n\t\tif (v_path) {\n\t\t\tint len = strlen(v_path);\n\t\t\tif (buflen < len + 1) {\n\t\t\t\tkfree(v_path);\n\t\t\t\treturn ERR_PTR(-ENAMETOOLONG);\n\t\t\t}\n\t\t\t*--res = '"'"'\\0'"'"';\n\t\t\tres -= len;\n\t\t\tmemcpy(res, v_path, len);\n\t\t\tkfree(v_path);\n\t\t\treturn res;\n\t\t}\n\t}\n#endif\n' > /tmp/zm_dpath_hook
+            # Anchor: inject AFTER 'int error;' inside d_path() — matches 60_zeromount.patch line 43-62
+            sed -i '/^char \*d_path(const struct path \*path, char \*buf, int buflen)$/,/^}$/{
+              /^[[:space:]]*int error;$/{
+                r /tmp/zm_dpath_hook
+              }
+            }' fs/d_path.c 2>/dev/null || true
+            rm -f /tmp/zm_dpath_hook
+          fi
+          echo "  ✓ d_path.c"
+
+          # --- fs/namei.c (3 hooks: getname_flags, generic_permission, inode_permission) ---
+          if ! grep -q '<linux/zeromount.h>' fs/namei.c; then
+            sed -i '/^#include <trace\/events\/namei.h>$/a #ifdef CONFIG_ZEROMOUNT\n#include <linux/zeromount.h>\n#endif' fs/namei.c
+          fi
+          # Hook A: getname_flags() — after audit_getname(result)
+          if ! grep -q 'zeromount_getname_hook' fs/namei.c; then
+            printf '#ifdef CONFIG_ZEROMOUNT\n\tif (!IS_ERR(result)) {\n\t\tresult = zeromount_getname_hook(result);\n\t}\n#endif\n' > /tmp/zm_namei_getname
+            sed -i '/audit_getname(result);/r /tmp/zm_namei_getname' fs/namei.c 2>/dev/null || true
+            rm -f /tmp/zm_namei_getname
+          fi
+          # Hook B: generic_permission() — after int ret;
+          if ! grep -q 'zeromount_is_injected_file' fs/namei.c; then
+            printf '#ifdef CONFIG_ZEROMOUNT\n\tif (zeromount_is_injected_file(inode)) {\n\t\tif (mask & MAY_WRITE)\n\t\t\treturn -EACCES;\n\t\treturn 0;\n\t}\n\n\tif (S_ISDIR(inode->i_mode) && zeromount_is_traversal_allowed(inode, mask)) {\n\t\treturn 0;\n\t}\n#endif\n' > /tmp/zm_namei_gperm
+            sed -i '/^int generic_permission(struct inode \*inode, int mask)$/,/^}$/{\n  /^[[:space:]]*int ret;$/\{\n    r /tmp/zm_namei_gperm\n  \}\n}' fs/namei.c 2>/dev/null || true
+            rm -f /tmp/zm_namei_gperm
+          fi
+          # Hook C: inode_permission() — after int retval;
+          if [ $(grep -c 'zeromount_is_injected_file' fs/namei.c) -lt 2 ]; then
+            printf '#ifdef CONFIG_ZEROMOUNT\n\tif (zeromount_is_injected_file(inode)) {\n\t\tif (mask & MAY_WRITE)\n\t\t\treturn -EACCES;\n\t\treturn 0;\n\t}\n\n\tif (S_ISDIR(inode->i_mode) && zeromount_is_traversal_allowed(inode, mask)) {\n\t\treturn 0;\n\t}\n#endif\n' > /tmp/zm_namei_iperm
+            sed -i '/^int inode_permission(struct inode \*inode, int mask)$/,/^}$/{\n  /^[[:space:]]*int retval;$/\{\n    r /tmp/zm_namei_iperm\n  \}\n}' fs/namei.c 2>/dev/null || true
+            rm -f /tmp/zm_namei_iperm
+          fi
+          echo "  ✓ namei.c"
+
+          # --- fs/open.c ---
+          if ! grep -q '<linux/zeromount.h>' fs/open.c; then
+            sed -i '/^#include <linux\/dnotify.h>$/a #ifdef CONFIG_ZEROMOUNT\n#include <linux/zeromount.h>\n#endif' fs/open.c
+          fi
+          # Hook: do_sys_openat2() — after tmp = getname(filename)
+          if ! grep -q 'zeromount_getname_hook' fs/open.c; then
+            printf '#ifdef CONFIG_ZEROMOUNT\n\ttmp = zeromount_getname_hook(tmp);\n#endif\n' > /tmp/zm_open_hook
+            sed -i '/tmp = getname(filename);/r /tmp/zm_open_hook' fs/open.c 2>/dev/null || true
+            rm -f /tmp/zm_open_hook
+          fi
+          echo "  ✓ open.c"
+
+          # --- fs/proc/base.c (include + do_proc_readlink hook) ---
+          if ! grep -q '<linux/zeromount.h>' fs/proc/base.c; then
+            sed -i '/^#include "internal.h"$/i #ifdef CONFIG_ZEROMOUNT\n#include <linux/zeromount.h>\n#endif' fs/proc/base.c
+          fi
+          if ! grep -q 'zeromount_should_skip' fs/proc/base.c; then
+            printf '\n#ifdef CONFIG_ZEROMOUNT\n\tif (!zeromount_should_skip() && path->dentry) {\n\t\tstruct inode *inode = d_backing_inode(path->dentry);\n\t\tif (inode) {\n\t\t\tchar *vpath = zeromount_get_static_vpath(inode);\n\t\t\tif (vpath) {\n\t\t\t\tint vlen = strlen(vpath);\n\t\t\t\tif (vlen > buflen)\n\t\t\t\t\tvlen = buflen;\n\t\t\t\tif (copy_to_user(buffer, vpath, vlen) == 0) {\n\t\t\t\t\tkfree(vpath);\n\t\t\t\t\tfree_page((unsigned long)tmp);\n\t\t\t\t\treturn vlen;\n\t\t\t\t}\n\t\t\t\tkfree(vpath);\n\t\t\t}\n\t\t}\n\t}\n#endif\n' > /tmp/zm_proc_base_hook
+            sed -i '/^static int do_proc_readlink/,/^}$/{
+              /return -ENOMEM;$/{
+                r /tmp/zm_proc_base_hook
+              }
+            }' fs/proc/base.c 2>/dev/null || true
+            rm -f /tmp/zm_proc_base_hook
+          fi
+          echo "  ✓ proc/base.c (include + do_proc_readlink hook)"
+
+          # --- fs/proc/task_mmu.c (v2.1.0-only, simplified) ---
+          if ! grep -q '<linux/zeromount.h>' fs/proc/task_mmu.c; then
+            sed -i '/^#include <linux\/pkeys.h>$/a #ifdef CONFIG_ZEROMOUNT\n#include <linux/zeromount.h>\n#endif' fs/proc/task_mmu.c
+          fi
+          if ! grep -q 'zeromount_spoof_mmap_metadata' fs/proc/task_mmu.c; then
+            # Write injection block to temp file, use sed 'r' to insert
+            printf '\t\t#ifdef CONFIG_ZEROMOUNT\n\t\tzeromount_spoof_mmap_metadata(inode, &dev, &ino);\n\t\t#endif\n' > /tmp/zm_task_mmu_hook
+            sed -i '/susfs_sus_kstat_spoof_show_map_vma(inode, &dev, &ino);/r /tmp/zm_task_mmu_hook' fs/proc/task_mmu.c
+            rm -f /tmp/zm_task_mmu_hook
+          fi
+          echo "  ✓ proc/task_mmu.c"
+
+          # --- fs/readdir.c (DUAL v2.0.0/v2.1.0) ---
+          if ! grep -q '<linux/zeromount.h>' fs/readdir.c; then
+            sed -i '/^#include <linux\/fsnotify.h>$/a #ifdef CONFIG_ZEROMOUNT\n#include <linux/zeromount.h>\n#endif' fs/readdir.c
+          fi
+          if ! grep -q 'zeromount_inject_dents' fs/readdir.c; then
+            # Anchor: error = iterate_dir( — stable across v2.0.0 and v2.1.0
+            printf '#ifdef CONFIG_ZEROMOUNT\n\tif (error >= 0 && !signal_pending(current))\n\t\tzeromount_inject_dents(f.file, (void __user **)&dirent,\n\t\t\t&count, &f.file->f_pos);\n#endif\n' > /tmp/zm_readdir_hook
+            sed -i '/error = iterate_dir(f\.file, &buf\.ctx);/r /tmp/zm_readdir_hook' fs/readdir.c
+            rm -f /tmp/zm_readdir_hook
+          fi
+          echo "  ✓ readdir.c"
+
+          # --- fs/stat.c (include + vfs_statx hook) ---
+          if ! grep -q '<linux/zeromount.h>' fs/stat.c; then
+            sed -i '/^#include <linux\/uaccess.h>$/a #ifdef CONFIG_ZEROMOUNT\n#include <linux/zeromount.h>\n#endif' fs/stat.c
+          fi
+          if ! grep -q 'zeromount_stat_hook' fs/stat.c; then
+            # Inject static helper from pre-written file (avoids YAML heredoc issues)
+            ZM_LINE=$(grep -n '^static int vfs_statx(int dfd, const char __user \*filename, int flags,$' fs/stat.c | head -1 | cut -d: -f1)
+            if [ -n "$ZM_LINE" ]; then
+              head -n $((ZM_LINE - 1)) fs/stat.c > /tmp/zm_stat_tmp
+              cat "$SRC/stat_hook.c" >> /tmp/zm_stat_tmp
+              tail -n +$ZM_LINE fs/stat.c >> /tmp/zm_stat_tmp
+              mv /tmp/zm_stat_tmp fs/stat.c
+            fi
+            # Inject call inside vfs_statx AFTER int error;
+            printf '#ifdef CONFIG_ZEROMOUNT\n\t/* Try ZeroMount hook for relative paths */\n\tif (filename) {\n\t\tint zm_ret = zeromount_stat_hook(dfd, filename, stat, request_mask, flags);\n\t\tif (zm_ret != -ENOENT)\n\t\t\treturn zm_ret;\n\t}\n#endif\n' > /tmp/zm_stat_call
+            sed -i '/^static int vfs_statx/,/^}$/{
+              /^[[:space:]]*int error;$/{
+                r /tmp/zm_stat_call
+              }
+            }' fs/stat.c 2>/dev/null || true
+            rm -f /tmp/zm_stat_call
+          fi
+          echo "  ✓ stat.c (include + vfs_statx hook)"
+
+          # --- fs/statfs.c ---
+          if ! grep -q '<linux/zeromount.h>' fs/statfs.c; then
+            sed -i '/^#include <linux\/security.h>$/a #ifdef CONFIG_ZEROMOUNT\n#include <linux/zeromount.h>\n#endif' fs/statfs.c
+          fi
+          # Hook: user_statfs() — after vfs_statfs(&path, st);
+          if ! grep -q 'zeromount_spoof_statfs' fs/statfs.c; then
+            printf '#ifdef CONFIG_ZEROMOUNT\n\t\tzeromount_spoof_statfs(pathname, st);\n#endif\n' > /tmp/zm_statfs_hook
+            sed -i '/^[[:space:]]*error = vfs_statfs(\\&path, st);$/r /tmp/zm_statfs_hook' fs/statfs.c 2>/dev/null || true
+            rm -f /tmp/zm_statfs_hook
+          fi
+          echo "  ✓ statfs.c"
+
+          # --- fs/xattr.c ---
+          if ! grep -q '<linux/zeromount.h>' fs/xattr.c; then
+            sed -i '/^#include <linux\/xattr.h>$/a #ifdef CONFIG_ZEROMOUNT\n#include <linux/zeromount.h>\n#endif' fs/xattr.c
+          fi
+          # Hook: vfs_getxattr() — at function entry, before __vfs_getxattr
+          if ! grep -q 'zeromount_spoof_xattr' fs/xattr.c; then
+            printf '#ifdef CONFIG_ZEROMOUNT\n\tssize_t zm_ret;\n\tzm_ret = zeromount_spoof_xattr(dentry, name, value, size);\n\tif (zm_ret != -EOPNOTSUPP)\n\t\treturn zm_ret;\n#endif\n' > /tmp/zm_xattr_hook
+            sed -i '/^vfs_getxattr(struct dentry \*dentry, const char \*name, void \*value, size_t size)$/,/^}$/{
+              /^{$/\{\n                r /tmp/zm_xattr_hook\n              \}
+            }' fs/xattr.c 2>/dev/null || true
+            rm -f /tmp/zm_xattr_hook
+          fi
+          echo "  ✓ xattr.c"
+
+          # 5. Enable CONFIG_ZEROMOUNT in defconfig
+          grep -q '^CONFIG_ZEROMOUNT=y' "$DEFCONFIG" || echo "CONFIG_ZEROMOUNT=y" >> "$DEFCONFIG"
+          echo "  ✓ CONFIG_ZEROMOUNT enabled"
+
+      # ==================== Apply SELinux Evasion Hooks (anchor-based) ====================
+      - name: Inject SELinux Evasion Hooks
+        id: selinux_patch
+        if: inputs.add_selinux_evasion && inputs.enable_susfs
+        working-directory: ${{ env.KERNEL_ROOT }}/common
+        run: |
+          SRC="$GITHUB_WORKSPACE/src/susfs"
+          echo "=== SELinux Evasion anchor-based injection ==="
+
+          # 1. Copy susfs_selinux source files into SELinux directory
+          cp "$SRC/susfs_selinux.c" security/selinux/susfs_selinux.c
+          cp "$SRC/susfs_selinux.h" security/selinux/susfs_selinux.h
+          echo "  ✓ susfs_selinux.c + susfs_selinux.h copied"
+
+          # 2. Add Makefile entry to compile susfs_selinux.o
+          #    Uses existing CONFIG_KSU_SUSFS (no new Kconfig needed)
+          if ! grep -q 'susfs_selinux.o' security/selinux/Makefile; then
+            printf 'selinux-\$(CONFIG_KSU_SUSFS) += susfs_selinux.o\n' >> security/selinux/Makefile
+            echo "  ✓ Makefile updated"
+          fi
+
+          # 3. Inject include + hooks per file (idempotent, anchor-based)
+          #    All hooks guarded by existing CONFIG_KSU_SUSFS
+
+          # --- security/selinux/selinuxfs.c: hook sel_read_policy ---
+          if ! grep -q 'susfs_selinux.h' security/selinux/selinuxfs.c; then
+            sed -i '/^#include "security.h"$/a #ifdef CONFIG_KSU_SUSFS\n#include "susfs_selinux.h"\n#endif' security/selinux/selinuxfs.c
+          fi
+          if ! grep -q 'susfs_selinux_hook_read_policy' security/selinux/selinuxfs.c; then
+            printf '#ifdef CONFIG_KSU_SUSFS\n\tint hook_ret = susfs_selinux_hook_read_policy(buf, count, ppos, data, len);\n\tif (hook_ret != -ENOSYS) {\n\t\tkfree(data);\n\t\treturn hook_ret;\n\t}\n#endif\n' > /tmp/se_hook_policy
+            # Anchor: AFTER security_read_policy() call, BEFORE simple_read_from_buffer
+            sed -i '/^static ssize_t sel_read_policy/,/^}$/{
+              /rc = security_read_policy(state, &data, &len);/{
+                r /tmp/se_hook_policy
+              }
+            }' security/selinux/selinuxfs.c 2>/dev/null || true
+            rm -f /tmp/se_hook_policy
+          fi
+          echo "  ✓ selinuxfs.c (sel_read_policy hook)"
+
+          # --- security/selinux/ss/services.c: hook security_check_context ---
+          if ! grep -q 'susfs_selinux.h' security/selinux/ss/services.c; then
+            sed -i '/^#include "security.h"$/a #ifdef CONFIG_KSU_SUSFS\n#include "susfs_selinux.h"\n#endif' security/selinux/ss/services.c
+          fi
+          if ! grep -q 'susfs_selinux_hook_check_context' security/selinux/ss/services.c; then
+            printf '#ifdef CONFIG_KSU_SUSFS\n\tint hook_ret = susfs_selinux_hook_check_context(scontext, scontext_len);\n\tif (hook_ret != -ENOSYS)\n\t\treturn hook_ret;\n#endif\n' > /tmp/se_hook_ctx
+            # Anchor: BEFORE context_struct_to_sid() call
+            sed -i '/^int security_check_context/,/^}$/{
+              /rc = context_struct_to_sid(policydb, scontext, scontext_len, &sid, sidtab);/{
+                r /tmp/se_hook_ctx
+              }
+            }' security/selinux/ss/services.c 2>/dev/null || true
+            rm -f /tmp/se_hook_ctx
+          fi
+          echo "  ✓ services.c (security_check_context hook)"
+
+          # --- security/selinux/avc.c: hook avc_audit ---
+          if ! grep -q 'susfs_selinux.h' security/selinux/avc.c; then
+            sed -i '/^#include "avc.h"$/a #ifdef CONFIG_KSU_SUSFS\n#include "susfs_selinux.h"\n#endif' security/selinux/avc.c
+          fi
+          if ! grep -q 'susfs_selinux_hook_avc_audit' security/selinux/avc.c; then
+            printf '#ifdef CONFIG_KSU_SUSFS\n\tif (susfs_selinux_hook_avc_audit(ssid, tsid, tclass, requested) == 1)\n\t\treturn;\n#endif\n' > /tmp/se_hook_avc
+            # Anchor: AFTER variable declarations, BEFORE audit logic
+            sed -i '/^void avc_audit(/,/^}$/{
+              /u32 denied, audited, result;$/{
+                r /tmp/se_hook_avc
+              }
+            }' security/selinux/avc.c 2>/dev/null || true
+            rm -f /tmp/se_hook_avc
+          fi
+          echo "  ✓ avc.c (avc_audit hook)"
+
+          echo "=== SELinux Evasion injection complete ==="
+
+      # ==================== SUSFS Compatibility Fixes ====================
+      - name: Run SUSFS Compatibility Fixes
+        id: susfs_compat
+        if: inputs.enable_susfs
+        run: |
+          FIX_SCRIPT="${{ github.workspace }}/build-helpers/fix-susfs-compat.sh"
+          if [ -f "$FIX_SCRIPT" ]; then
+            bash "$FIX_SCRIPT" "$KERNEL_ROOT/common" "$ACTUAL_SUBLEVEL" "${{ inputs.android_version }}" "${{ inputs.kernel_version }}" "$KERNEL_PATCHES"
+          else
+            echo "::warning::fix-susfs-compat.sh not found, skipping"
+          fi
+
+      # ==================== Inject NoMount VFS ====================
+      # Use the pinned source checkout when this profile specifies one.
+      - name: Inject NoMount VFS Hooks
+        id: nomount
+        if: inputs.add_nomount
+        working-directory: ${{ env.KERNEL_ROOT }}/common
+        run: |
+          bash "$GITHUB_WORKSPACE/build-helpers/inject-nomount.sh" "${NOMOUNT_SRC:-$GITHUB_WORKSPACE/src/nomount}"
+          grep -q '^CONFIG_NOMOUNT=y$' "$DEFCONFIG" || echo "CONFIG_NOMOUNT=y" >> "$DEFCONFIG"
+          echo "CONFIG_NOMOUNT=y appended to $DEFCONFIG"
+
+      # ==================== Apply Ghostlock Mitigations (CVE-2026-43499 & CVE-2026-53163) ====================
+      - name: Apply Ghostlock Mitigations (CVE-2026-43499 & CVE-2026-53163)
+        id: ghostlock
+        if: inputs.add_ghostlock
+        working-directory: ${{ env.KERNEL_ROOT }}/common
+        run: |
+          CVE_PATCH="${{ github.workspace }}/patches/cve_2026_43499_rtmutex.patch"
+          if [ -f "$CVE_PATCH" ]; then
+            echo "Applying Ghostlock rtmutex mitigations (CVE-2026-43499 & CVE-2026-53163)..."
+            patch -p1 --forward < "$CVE_PATCH" || true
+          fi
+
+      # ==================== Inject VPNHide In-Tree Backend ====================
+      - name: Inject VPNHide Hooks
+        id: vpnhide
+        if: inputs.add_vpnhide
+        working-directory: ${{ env.KERNEL_ROOT }}/common
+        run: |
+          bash "${{ github.workspace }}/build-helpers/inject-vpnhide.sh" "$PWD" "${{ inputs.android_version }}-${{ inputs.kernel_version }}" "$DEFCONFIG"
+      - name: Clone Droidspaces Patches
+        id: droidspaces_sources
+        if: inputs.droidspaces != 'off'
+        run: |
+          if [ "$GKI_61238" = true ]; then
+            export DEPENDENCY_LOCK="$RUNNER_TEMP/gki-default-lock.json"
+          fi
+          bash "$GITHUB_WORKSPACE/build-helpers/checkout-locked-dependency.sh" droidspaces /tmp/Droidspaces-OSS
+          echo "DROIDSPACES_PATCHES=/tmp/Droidspaces-OSS/Documentation/resources/kernel-patches/GKI" >> $GITHUB_ENV
+
+      # ==================== Backup Original defconfig ====================
+      - name: Backup Original defconfig
+        id: defconfig_backup
+        if: env.GKI_61238 != 'true'
+        run: cp "$DEFCONFIG" "$DEFCONFIG.orig"
+
+      - name: Integrate Droidspaces Support
+        id: droidspaces
+        if: inputs.droidspaces != 'off'
+        working-directory: ${{ env.KERNEL_ROOT }}/common
+        run: |
+          KERNEL_VER="${{ inputs.kernel_version }}"
+          SLOT="${{ inputs.droidspaces }}"
+
+          # 678 -> 6_7_8, 123 -> 1_2_3, 345 -> 3_4_5
+          SLOT_NAME=$(echo "$SLOT" | sed 's/\(.\)/\1_/g; s/_$//')
+          echo "应用 Droidspaces SYSVIPC kABI 修复补丁 (槽位: $SLOT / $SLOT_NAME)..."
+          case "$KERNEL_VER" in
+            6.12)
+              PATCH_FILE="$DROIDSPACES_PATCHES/kernel-6.12/001.GKI-6.12-or-above-fix_sysvipc_kabi.patch"
+              ;;
+            5.10|5.15|6.1|6.6)
+              PATCH_FILE="$DROIDSPACES_PATCHES/below-kernel-6.12/001.GKI-below-6.12-fix_sysvipc_kabi_${SLOT_NAME}.patch"
+              ;;
+            *)
+              echo "::warning::Droidspaces: 未适配的内核版本 $KERNEL_VER，跳过补丁"
+              exit 0
+              ;;
+          esac
+          patch -p1 --batch --forward < "$PATCH_FILE"
+
+          # 5.10 及以下还需要 POSIX_MQUEUE 的 kABI 修复
+          if [ "$KERNEL_VER" = "5.10" ]; then
+            echo "应用 Droidspaces POSIX_MQUEUE kABI 修复补丁 (5.10)..."
+            POSIX_PATCH="$DROIDSPACES_PATCHES/below-kernel-6.12/002.5.10_or_lower_use_android_abi_padding_for_posix_mqueue.patch"
+            patch -p1 --batch --forward < "$POSIX_PATCH"
+          fi
+
+          # Android 16 / 6.12 的 rust_binder.ko 在启用 IPC_NS 后会引用
+          # init_ipc_ns 与 put_ipc_ns，但当前 AOSP common 分支尚未导出这两个符号。
+          # 这里补齐导出，避免 modpost 因 undefined symbol 失败。
+          if [ "$KERNEL_VER" = "6.12" ]; then
+            if [ -f "ipc/msgutil.c" ] && ! grep -qF 'EXPORT_SYMBOL(init_ipc_ns);' "ipc/msgutil.c"; then
+              sed -i '/^struct msg_msgseg {/i EXPORT_SYMBOL(init_ipc_ns);' "ipc/msgutil.c"
+              echo "已为 init_ipc_ns 补充符号导出"
+            fi
+
+            if [ -f "ipc/namespace.c" ] && ! grep -qF 'EXPORT_SYMBOL(put_ipc_ns);' "ipc/namespace.c"; then
+              sed -i '/^static struct ns_common \*ipcns_get(/i EXPORT_SYMBOL(put_ipc_ns);' "ipc/namespace.c"
+              echo "已为 put_ipc_ns 补充符号导出"
+            fi
+          fi
+
+          echo "添加 Droidspaces 内核配置..."
+          # 按文档规则逐个处理: 已启用则跳过, "# not set" 则替换, 不存在则追加
+          enable_config() {
+            local cfg="$1"
+            if grep -q "^${cfg}=y" "$DEFCONFIG"; then
+              echo "  已启用: $cfg"
+            elif grep -q "^# ${cfg} is not set" "$DEFCONFIG"; then
+              sed -i "s/^# ${cfg} is not set$/${cfg}=y/" "$DEFCONFIG"
+              echo "  已切换: $cfg"
+            else
+              echo "${cfg}=y" >> "$DEFCONFIG"
+              echo "  已添加: $cfg"
+            fi
+          }
+
+          config_defined() {
+            local name="${1#CONFIG_}"
+            grep -RqsE --include='Kconfig*' "^[[:space:]]*(menuconfig|config)[[:space:]]+${name}$" .
+          }
+
+          enable_config_if_defined() {
+            local cfg="$1"
+            if config_defined "$cfg"; then
+              enable_config "$cfg"
+            else
+              echo "  当前内核未定义: $cfg，跳过"
+            fi
+          }
+
+          # 必要配置
+          enable_config CONFIG_SYSVIPC
+          enable_config CONFIG_POSIX_MQUEUE
+          enable_config CONFIG_IPC_NS
+          enable_config CONFIG_PID_NS
+          enable_config CONFIG_DEVTMPFS
+
+          # 可选: 网络相关配置 (Docker/NAT 模式)
+          enable_config_if_defined CONFIG_NETFILTER_XT_MATCH_ADDRTYPE
+          enable_config_if_defined CONFIG_NETFILTER_XT_TARGET_LOG
+          enable_config_if_defined CONFIG_NETFILTER_XT_MATCH_RECENT
+          enable_config_if_defined CONFIG_IP_SET
+          enable_config_if_defined CONFIG_IP_SET_HASH_IP
+          enable_config_if_defined CONFIG_IP_SET_HASH_NET
+          enable_config_if_defined CONFIG_NETFILTER_XT_SET
+
+          # REJECT 目标在不同内核版本上的符号名可能不同，按实际存在的配置启用
+          enable_config_if_defined CONFIG_NETFILTER_XT_TARGET_REJECT
+          enable_config_if_defined CONFIG_IP_NF_TARGET_REJECT
+
+          echo "Droidspaces 集成完成"
+
+          echo "GKI6.6 普通用户联网专用配置 (Droidspaces)"
+          # 专门处理 =n 类型的配置（安卓网络权限必须关闭）
+          disable_config() {
+            local cfg="$1"
+            if grep -q "^${cfg}=n" "$DEFCONFIG"; then
+              echo "  已禁用: $cfg"
+            elif grep -q "^${cfg}=y" "$DEFCONFIG"; then
+              sed -i "s/^${cfg}=y$/${cfg}=n/" "$DEFCONFIG"
+              echo "  已关闭: $cfg"
+            else
+              echo "# ${cfg} is not set" >> "$DEFCONFIG"
+              echo "  已添加并禁用: $cfg"
+            fi
+          }
+
+          if [[ "${{ inputs.android_version }}" == "android15" && "${{ inputs.kernel_version }}" == "6.6" ]]; then
+            # 1. 开启用户命名空间（必须）
+            # enable_config_if_defined CONFIG_USER_NS
+            # 2. 关闭安卓严格网络控制（必须）
+            disable_config CONFIG_ANDROID_PARANOID_NETWORK
+          fi
+
+      - name: Inject NTSync Kernel Config
+        id: ntsync
+        if: inputs.droidspaces != 'off' && inputs.droidspaces_ntsync
+        working-directory: ${{ env.KERNEL_ROOT }}/common
+        run: |
+          set -e
+          echo "=== Injecting NTSync kernel patches ==="
+          echo "Android Version: ${{ inputs.android_version }}"
+          echo "Kernel Version: ${{ inputs.kernel_version }}"
+
+          case "${{ inputs.android_version }}-${{ inputs.kernel_version }}" in
+            android12-5.10)
+              NTSYNC_PATCH="ntsync_compat_android12-5.10"
+              ;;
+            android13-5.15)
+              NTSYNC_PATCH="ntsync_compat_android13-5.15"
+              ;;
+            android14-6.1)
+              NTSYNC_PATCH="ntsync_compat_android14-6.1"
+              ;;
+            android15-6.6)
+              NTSYNC_PATCH="ntsync_compat_android15-6.6"
+              ;;
+            android16-6.12)
+              NTSYNC_PATCH="ntsync_compat_android16-6.12"
+              ;;
+            *)
+              echo "::warning::NTSync: Unsupported ${{ inputs.android_version }} / ${{ inputs.kernel_version }}, skipping patch"
+              exit 0
+              ;;
+          esac
+
+          echo "Selected NTSync patch: ${NTSYNC_PATCH}.patch"
+          wget -q "https://raw.githubusercontent.com/Goldzxcbug/Droidspaces_Kernel_patch/refs/heads/main/NTsync/ntsync_base.patch"
+          wget -q "https://raw.githubusercontent.com/Goldzxcbug/Droidspaces_Kernel_patch/refs/heads/main/NTsync/${NTSYNC_PATCH}.patch"
+
+          patch -p1 < "ntsync_base.patch"
+          patch -p1 < "${NTSYNC_PATCH}.patch"
+
+          cd ..
+
+          CONFIG_PATH="./common/arch/arm64/configs/gki_defconfig"
+          echo "Enabling CONFIG_NTSYNC..."
+
+          sed -i '/CONFIG_NTSYNC is not set/d' "$CONFIG_PATH"
+          if ! grep -q "^CONFIG_NTSYNC=y" "$CONFIG_PATH"; then
+            echo "CONFIG_NTSYNC=y" >> "$CONFIG_PATH"
+            echo "CONFIG_NTSYNC successfully enabled"
+          else
+            echo "CONFIG_NTSYNC already enabled"
+          fi
+
+          echo "=== NTSync patch injection complete ==="
+
+      - name: Apply Unicode Bypass Fixes
+        id: unicode
+        if: inputs.enable_susfs
+        working-directory: ${{ env.KERNEL_ROOT }}/common
+        run: |
+          if [ "${{ inputs.kernel_version }}" = "5.10" ] || [ "${{ inputs.kernel_version }}" = "5.15" ]; then
+            patch -p1 --forward < "$ACTION_BUILD/patches/unicode_bypass_fix_6.1-.patch" || true
+          else
+            patch -p1 --forward < "$ACTION_BUILD/patches/unicode_bypass_fix_6.1+.patch" || true
+          fi
+
+      # ==================== Upgrade LZ4 & Apply LZ4KD/LZ4K_OPLUS Patches ====================
+      - name: Configure ZRAM LZ4 Patch Stack
+        id: zram_sources
+        if: inputs.use_zram
+        working-directory: ${{ env.KERNEL_ROOT }}/common
+        run: |
+          if [ "$GKI_61238" = true ]; then
+            python3 "$PROFILE/prepare.py" zram
+            set -o pipefail
+            bash "$PROFILE/test-zram.sh" "$PWD" | tee "$GITHUB_WORKSPACE/build-evidence/zram-test.txt"
+            exit 0
+          fi
+          echo "Upgrading LZ4..."
+          rm -f lib/lz4/lz4_compress.c lib/lz4/lz4_decompress.c lib/lz4/lz4defs.h lib/lz4/lz4hc_compress.c
+
+          cp -r $ZZH_PATCHES/zram/lz4/* ./lib/lz4/
+          cp -r $ZZH_PATCHES/zram/include/linux/* ./include/linux/
+          bash $ZZH_PATCHES/zram/apply_lz4_neon.sh
+
+          if [ -f "fs/f2fs/Makefile" ] && ! grep -qF "f2fs-\$(CONFIG_F2FS_IOSTAT) += iostat.o" "fs/f2fs/Makefile"; then
+            echo "f2fs-\$(CONFIG_F2FS_IOSTAT) += iostat.o" >> "fs/f2fs/Makefile"
+          fi
+
+          cp -r $SUKISU_PATCHES/other/zram/lz4k/include/linux/* ./include/linux/
+          cp -r $SUKISU_PATCHES/other/zram/lz4k/lib/* ./lib/
+          cp -r $SUKISU_PATCHES/other/zram/lz4k/crypto/* ./crypto/
+          cp -r $SUKISU_PATCHES/other/zram/lz4k_oplus ./lib/
+
+          if [ -d "$SUKISU_PATCHES/other/zram/zram_patch/${{ inputs.kernel_version }}" ]; then
+            cp "$SUKISU_PATCHES/other/zram/zram_patch/${{ inputs.kernel_version }}/lz4kd.patch" ./
+            patch -p1 --batch -F 3 < lz4kd.patch
+            cp "$SUKISU_PATCHES/other/zram/zram_patch/${{ inputs.kernel_version }}/lz4k_oplus.patch" ./
+            patch -p1 --batch -F 3 < lz4k_oplus.patch
+          else
+            echo "No ZRAM LZ4 patches for kernel ${{ inputs.kernel_version }}, skipping patch stack"
+          fi
+
+      # ==================== Fix 6.6 WiFi/BT Compatibility (Samsung + Xiaomi) ====================
+      - name: Fix 6.6 WiFi/BT Compatibility (Samsung + Xiaomi)
+        id: wifi_66
+        if: inputs.kernel_version == '6.6'
+        working-directory: ${{ env.KERNEL_ROOT }}/common
+        run: |
+          # 仅在行不存在时追加，避免重复执行污染文件
+          ensure_line_once() {
+            local file="$1"
+            local line="$2"
+            if [ ! -f "$file" ]; then
+              echo "::error::文件不存在: $file"
+              exit 1
+            fi
+            if ! grep -qF "$line" "$file"; then
+              echo "$line" >> "$file"
+            fi
+          }
+
+          GALAXY_SYMBOL_LIST="android/abi_gki_aarch64_galaxy"
+          XIAOMI_SYMBOL_LIST="android/abi_gki_aarch64_xiaomi"
+          DRIVERS_MAKEFILE="drivers/Makefile"
+          MIN_KDP_SRC="$KERNEL_PATCHES/samsung/min_kdp/min_kdp.c"
+          MIN_KDP_PATCH="$KERNEL_PATCHES/samsung/min_kdp/add-min_kdp-symbols.patch"
+          MIN_KDP_DST="drivers/min_kdp.c"
+
+          # 三星：补充 KDP 符号（幂等）
+          ensure_line_once "$GALAXY_SYMBOL_LIST" "kdp_set_cred_non_rcu"
+          ensure_line_once "$GALAXY_SYMBOL_LIST" "kdp_usecount_dec_and_test"
+          ensure_line_once "$GALAXY_SYMBOL_LIST" "kdp_usecount_inc"
+
+          # 三星：仅在可应用时打补丁，已应用/不匹配则跳过
+          if [ ! -f "$MIN_KDP_PATCH" ]; then
+            echo "::error::补丁不存在: $MIN_KDP_PATCH"
+            exit 1
+          fi
+          if patch -p1 --dry-run < "$MIN_KDP_PATCH" >/dev/null 2>&1; then
+            patch -p1 --no-backup-if-mismatch < "$MIN_KDP_PATCH"
+          else
+            echo "min_kdp symbols patch 已应用或当前上下文不匹配，跳过。"
+          fi
+
+          # 三星：复制驱动源码并确保 Makefile 仅追加一次
+          if [ ! -f "$MIN_KDP_SRC" ]; then
+            echo "::error::文件不存在: $MIN_KDP_SRC"
+            exit 1
+          fi
+          cp "$MIN_KDP_SRC" "$MIN_KDP_DST"
+          ensure_line_once "$DRIVERS_MAKEFILE" "obj-y += min_kdp.o"
+
+          # 小米：补充符号（幂等）
+          ensure_line_once "$XIAOMI_SYMBOL_LIST" "device_find_any_child"
+
+      # ==================== Configure ZRAM Options ====================
+      # 启用各种 ZRAM 压缩算法
+      - name: Configure ZRAM Options
+        id: zram
+        if: inputs.use_zram
+        run: |
+          CONFIG_FILE="$DEFCONFIG"
+
+          if [ "$GKI_61238" = true ]; then
+            sed -i '/^CONFIG_ZRAM=/d; /^CONFIG_ZRAM_BACKEND_/d' "$CONFIG_FILE"
+            cat "$PROFILE/zram.fragment" >> "$CONFIG_FILE"
+            exit 0
+          fi
+
+          # 5.10 需要额外基础配置
+          if [ "${{ inputs.kernel_version }}" = "5.10" ]; then
+            cat >> "$CONFIG_FILE" <<'EOF'
+          CONFIG_ZSMALLOC=y
+          CONFIG_ZRAM=y
+          CONFIG_MODULE_SIG=n
+          CONFIG_CRYPTO_LZO=y
+          CONFIG_ZRAM_DEF_COMP_LZ4KD=y
+          EOF
+          fi
+
+          # 5.15 / 6.1：将模块改为内建
+          if [ "${{ inputs.kernel_version }}" != "6.6" ] && [ "${{ inputs.kernel_version }}" != "5.10" ]; then
+            if grep -q "CONFIG_ZSMALLOC" "$CONFIG_FILE"; then
+              sed -i 's/CONFIG_ZSMALLOC=m/CONFIG_ZSMALLOC=y/g' "$CONFIG_FILE"
+            else
+              echo "CONFIG_ZSMALLOC=y" >> "$CONFIG_FILE"
+            fi
+            sed -i 's/CONFIG_ZRAM=m/CONFIG_ZRAM=y/g' "$CONFIG_FILE"
+          fi
+
+          # 6.6：将模块改为内建
+          if [ "${{ inputs.kernel_version }}" = "6.6" ]; then
+            echo "CONFIG_ZSMALLOC=y" >> "$CONFIG_FILE"
+            sed -i 's/CONFIG_ZRAM=m/CONFIG_ZRAM=y/g' "$CONFIG_FILE"
+          fi
+
+          # android14/15：从 modules.bzl 移除 zram/zsmalloc 模块声明
+          if [ "${{ inputs.android_version }}" = "android14" ] || [ "${{ inputs.android_version }}" = "android15" ]; then
+            sed -i 's/"drivers\/block\/zram\/zram\.ko",//g; s/"mm\/zsmalloc\.ko",//g' "$KERNEL_ROOT/common/modules.bzl"
+          fi
+
+          # 启用压缩算法（使用独立 fragment 文件）
+          if grep -q "CONFIG_ZSMALLOC=y" "$CONFIG_FILE" && grep -q "CONFIG_ZRAM=y" "$CONFIG_FILE"; then
+            cat "$ZZH_PATCHES/config/zram.config" >> "$CONFIG_FILE"
+          fi
+
+      # ==================== Apply Baseband Guard (BBG) Patch ====================
+      # BBG (Baseband Guard) 防止基带格式化攻击
+      - name: Apply Baseband Guard (BBG) Patch
+        id: bbg
+        if: inputs.use_bbg
+        working-directory: ${{ env.KERNEL_ROOT }}
+        run: |
+          bash "$GITHUB_WORKSPACE/build-helpers/checkout-locked-dependency.sh" bbg "$KERNEL_ROOT/Baseband-guard"
+          if [ "$GKI_61238" = true ]; then
+            # Register another static LSM slot. Otherwise BBG displaces BPF at boot.
+            git -C common apply "$PROFILE/bbg-lsm-count.patch"
+          fi
+          BBG_COMMIT=$(git -C "$KERNEL_ROOT/Baseband-guard" rev-parse HEAD)
+          bash "$KERNEL_ROOT/Baseband-guard/setup.sh" "$BBG_COMMIT"
+          python3 "$GITHUB_WORKSPACE/build-helpers/fix-bbg-host-tools.py" "$KERNEL_ROOT/Baseband-guard/Makefile"
+          echo "CONFIG_BBG=y" >> common/arch/arm64/configs/gki_defconfig
+          sed -i '/^config LSM$/,/^help$/{ /^[[:space:]]*default/ { /baseband_guard/! s/selinux/selinux,baseband_guard/ } }' common/security/Kconfig
+          if grep -q '^CONFIG_LSM=' "$DEFCONFIG"; then
+            if ! grep -q 'baseband_guard' "$DEFCONFIG"; then
+              sed -i 's/^CONFIG_LSM="\(.*\)"/CONFIG_LSM="\1,baseband_guard"/' "$DEFCONFIG"
+              echo "Appended baseband_guard to CONFIG_LSM in $DEFCONFIG"
+            fi
+          fi
+
+      # ==================== Apply Re-Kernel Driver ====================
+      # Re-Kernel 通过 GKI Vendor Hooks 提供内核级保护功能
+      - name: Apply Re-Kernel Driver
+        id: rekernel
+        if: inputs.use_rekernel
+        working-directory: ${{ env.KERNEL_ROOT }}
+        run: |
+          set -e
+          echo "Integrating Re-Kernel..."
+          TMP_REKERNEL=/tmp/rekernel
+          rm -rf "$TMP_REKERNEL"
+          git clone --depth 1 https://github.com/Sakion-Team/Re-Kernel.git "$TMP_REKERNEL"
+
+          # 准备驱动源码
+          mkdir -p common/drivers/rekernel
+          cp "$TMP_REKERNEL/LKM-Source/rekernel.c" common/drivers/rekernel/
+          cp "$TMP_REKERNEL/LKM-Source/rekernel.h" common/drivers/rekernel/
+
+          # 生成构建配置
+          cat > common/drivers/rekernel/Kconfig << 'EOF'
+          menu "Re:Kernel"
+          config REKERNEL
+              bool "Re:Kernel support (GKI Vendor Hooks)"
+              default y
+              help
+                Enable Re-Kernel support via GKI Vendor Hooks.
+
+          config REKERNEL_NETWORK
+              bool "Re:Kernel NetReceive unfreeze support"
+              depends on REKERNEL
+              default n
+          endmenu
+          EOF
+
+          cat > common/drivers/rekernel/Makefile << 'EOF'
+          obj-$(CONFIG_REKERNEL) += rekernel.o
+          ccflags-$(CONFIG_REKERNEL_NETWORK) += -DNETWORK_FILTER
+          EOF
+
+          # 挂载到驱动树
+          if ! grep -qF 'source "drivers/rekernel/Kconfig"' common/drivers/Kconfig; then
+            sed -i '/^endmenu$/i source "drivers/rekernel/Kconfig"' common/drivers/Kconfig
+          fi
+          if ! grep -qF 'obj-$(CONFIG_REKERNEL) += rekernel/' common/drivers/Makefile; then
+            echo 'obj-$(CONFIG_REKERNEL) += rekernel/' >> common/drivers/Makefile
+          fi
+
+          # 启用内核版本宏
+          REKERNEL_H="common/drivers/rekernel/rekernel.h"
+          VERSION_MACRO="KERNEL_$(echo "${{ inputs.kernel_version }}" | tr '.' '_')"
+          if grep -q "^// #define ${VERSION_MACRO}$" "$REKERNEL_H"; then
+            sed -i "s|^// #define ${VERSION_MACRO}$|#define ${VERSION_MACRO}|" "$REKERNEL_H"
+          fi
+
+          # 修正头文件包含路径（适配 in-tree 编译）
+          sed -i 's|#include <../android/binder_internal.h>|#include "../../drivers/android/binder_internal.h"|g' common/drivers/rekernel/rekernel.c
+          # 补齐 binder_internal 依赖（避免 5.10 下 DEFINE_SHOW_ATTRIBUTE 报错）
+          grep -qF '#include <linux/seq_file.h>' common/drivers/rekernel/rekernel.c || sed -i '/#include <trace\/hooks\/signal.h>/a #include <linux/seq_file.h>' common/drivers/rekernel/rekernel.c
+
+          # 配置 defconfig（幂等）
+          grep -q '^CONFIG_REKERNEL=y$' "$DEFCONFIG" || echo "CONFIG_REKERNEL=y" >> "$DEFCONFIG"
+          grep -q '^CONFIG_REKERNEL_NETWORK=y$' "$DEFCONFIG" || echo "CONFIG_REKERNEL_NETWORK=y" >> "$DEFCONFIG"
+
+      # ==================== Configure Kernel Options ====================
+      - name: Configure Kernel Options
+        id: kernel_options
+        working-directory: ${{ env.KERNEL_ROOT }}
+        run: |
+          cat >> "$DEFCONFIG" << 'EOF'
+          CONFIG_KSU=y
+          CONFIG_TMPFS_XATTR=y
+          CONFIG_TMPFS_POSIX_ACL=y
+          EOF
+
+          if [ "${{ inputs.ksu_variant }}" == "SukiSU" ] || [ "${{ inputs.ksu_variant }}" == "ReSukiSU" ] || [ "${{ inputs.ksu_variant }}" == "BakaSU" ] || [ "${{ inputs.ksu_variant }}" == "Next" ]; then
+            if [[ "${{ inputs.use_kpm }}" == enabled* ]] || [[ "${{ inputs.use_kpm }}" == patched* ]]; then
+              if ! grep -RqsE '^[[:space:]]*config[[:space:]]+KPM([[:space:]]|$)' common KernelSU 2>/dev/null; then
+                echo "Error: KPM requested but current KernelSU code does not declare CONFIG_KPM" >&2
+                exit 1
+              fi
+              echo "CONFIG_KPM=y" >> "$DEFCONFIG"
+            fi
+          fi
+
+          CURRENT_SUB="$ACTUAL_SUBLEVEL"
+          if [[ ! "$CURRENT_SUB" =~ ^[0-9]+$ ]]; then
+            CURRENT_SUB=99999
+          fi
+          if [[ ( "${{ inputs.ksu_variant }}" == "ReSukiSU" || "${{ inputs.ksu_variant }}" == "BakaSU" ) && "${{ inputs.android_version }}" == "android13" && "${{ inputs.kernel_version }}" == "5.15" && "$CURRENT_SUB" -ge 74 && "$CURRENT_SUB" -le 137 ]]; then
+            {
+              echo "CONFIG_KALLSYMS=y"
+              echo "CONFIG_KALLSYMS_ALL=y"
+            } >> "$DEFCONFIG"
+            KALLSYMS_C="./common/kernel/kallsyms.c"
+            if [ -f "$KALLSYMS_C" ] \
+              && grep -qF 'int kallsyms_on_each_symbol' "$KALLSYMS_C" \
+              && grep -qF '#endif /* CONFIG_LIVEPATCH */' "$KALLSYMS_C"; then
+              sed -i '/^#ifdef CONFIG_LIVEPATCH$/,/^int kallsyms_on_each_symbol/ { /^#ifdef CONFIG_LIVEPATCH$/d }' "$KALLSYMS_C"
+              sed -i '/^int kallsyms_on_each_symbol/,/^#endif \/\* CONFIG_LIVEPATCH \*\// { /^#endif \/\* CONFIG_LIVEPATCH \*\//d }' "$KALLSYMS_C"
+              echo "Fixed kallsyms_on_each_symbol LIVEPATCH build restriction"
+            fi
+          fi
+
+          sed -i 's/check_defconfig//' ./common/build.config.gki
+
+      # ==================== Configure TCP BBR ====================
+      - name: Configure TCP BBR
+        id: bbr
+        run: |
+          if [ "$GKI_61238" = true ]; then
+            cd "$KERNEL_ROOT/common"
+            cp "$GITHUB_WORKSPACE/locked/tcp_bbr3.c" net/ipv4/tcp_bbr3.c
+            python3 "$PROFILE/prepare.py" bbr
+            cat "$PROFILE/bbr.fragment" >> "$DEFCONFIG"
+            exit 0
+          fi
+          sed -i 's/CONFIG_DEFAULT_CUBIC=y/CONFIG_DEFAULT_CUBIC=n/' "$DEFCONFIG" 2>/dev/null || true
+          sed -i 's/CONFIG_DEFAULT_TCP_CONG="cubic"/CONFIG_DEFAULT_TCP_CONG="bbr"/' "$DEFCONFIG" 2>/dev/null || true
+
+          if ! grep -q '^CONFIG_TCP_CONG_BBR=y' "$DEFCONFIG"; then
+            if [ "${{ inputs.kernel_version }}" = "6.6" ] || [ "${{ inputs.kernel_version }}" = "6.12" ]; then
+              grep -q '^CONFIG_TCP_CONG_ADVANCED=y' "$DEFCONFIG" || echo "CONFIG_TCP_CONG_ADVANCED=y" >> "$DEFCONFIG"
+            fi
+            cat >> "$DEFCONFIG" << 'EOF'
+          CONFIG_TCP_CONG_ADVANCED=y
+          CONFIG_TCP_CONG_BBR=y
+          CONFIG_DEFAULT_BBR=y
+          CONFIG_DEFAULT_TCP_CONG="bbr"
+          CONFIG_NET_SCH_FQ=y
+          CONFIG_TCP_CONG_BIC=y
+          CONFIG_TCP_CONG_WESTWOOD=y
+          CONFIG_TCP_CONG_HTCP=y
+          EOF
+            echo "TCP BBR congestion control enabled (DEFAULT_BBR=y, built-in non-modular)"
+          else
+            echo "TCP BBR already enabled, skipping."
+          fi
+
+      # ==================== Configure SUSFS Options ====================
+      - name: Configure SUSFS Options
+        id: susfs_options
+        if: inputs.enable_susfs
+        run: |
+          cat >> "$DEFCONFIG" << 'EOF'
+          CONFIG_KSU_SUSFS=y
+          CONFIG_KSU_SUSFS_SUS_PATH=y
+          CONFIG_KSU_SUSFS_SUS_MOUNT=y
+          CONFIG_KSU_SUSFS_SUS_KSTAT=y
+          CONFIG_KSU_SUSFS_SPOOF_UNAME=y
+          CONFIG_KSU_SUSFS_ENABLE_LOG=y
+          CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y
+          CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y
+          CONFIG_KSU_SUSFS_OPEN_REDIRECT=y
+          CONFIG_KSU_SUSFS_SUS_MAP=y
+          EOF
+
+      # ==================== Configure Kernel Release Name ====================
+      - name: Configure Kernel Release Name
+        id: release_name
+        env:
+          RELEASE_INPUT: ${{ inputs.version }}
+        working-directory: ${{ env.KERNEL_ROOT }}
+        run: |
+          if [ "$GKI_61238" = true ]; then
+            # Keep the Android manifest's KMI, source revision and page size.
+            # Kleaf --notrim handles export compatibility for this target.
+            python3 -B "$PROFILE/boot/prepare-kmi.py" "$KERNEL_ROOT/common" "$RADIO_MODULES" "$GITHUB_WORKSPACE/build-evidence"
+            exit 0
+          fi
+          if [ -f "build/build.sh" ]; then
+            sed -i 's/-dirty//' ./common/scripts/setlocalversion
+          else
+            # 配置 6.1+ 内核
+            sed -i '/^[[:space:]]*"protected_exports_list"[[:space:]]*:[[:space:]]*"android\/abi_gki_protected_exports_aarch64",$/d' ./common/BUILD.bazel
+            sed -i '/kmi_symbol_list_strict_mode/d' ./common/BUILD.bazel
+            rm -rf ./common/android/abi_gki_protected_exports_*
+            sed -i "/stable_scmversion_cmd/s/-maybe-dirty//g" ./build/kernel/kleaf/impl/stamp.bzl
+          fi
+
+          # 配置内核名称
+          if [ -n "$RELEASE_INPUT" ]; then
+            bash "$GITHUB_WORKSPACE/build-helpers/spoof-kernel-version.sh" "$KERNEL_ROOT/common" "$RELEASE_INPUT"
+          elif [ ! -f "build/build.sh" ]; then
+            cd ./common
+            BID="ab$((RANDOM % 90000000 + 10000000))"
+            GHASH=$(git rev-parse --verify HEAD | cut -c1-13)
+            # 统一内核名称格式：-androidXX-KMI-gHASH-BID-4k
+            case "${{ inputs.android_version }}-${{ inputs.kernel_version }}" in
+              "android14-6.1")  KMI_TAG="android14-11" ;;
+              "android15-6.6")  KMI_TAG="android15-8" ;;
+              "android16-6.12") KMI_TAG="android16-5" ;;
+              *) KMI_TAG="${{ inputs.android_version }}" ;;
+            esac
+
+            if [ "${{ inputs.kernel_version }}" = "6.1" ]; then
+              # 6.1：通过 setlocalversion 注入版本名称（旧格式）
+              KMI_LOCAL="-${KMI_TAG}-g${GHASH}-${BID}-4k"
+              sed -i "\$s|echo \"\$res\"|echo \"${KMI_LOCAL}\"|" ./scripts/setlocalversion 2>/dev/null || true
+              sed -i "/^CONFIG_LOCALVERSION=/ s/=\"[^\"]*\"/=\"${KMI_LOCAL}\"/" ./arch/arm64/configs/gki_defconfig 2>/dev/null || true
+            else
+              # 6.6+：修改 setlocalversion 注入版本名称（新格式，参考 wild_kernel）
+              # 保留 ${KERNELVERSION} 和 ${config_localversion} 由脚本运行时解析
+              SUFFIX="-${KMI_TAG}-g${GHASH}-${BID}"
+              perl -i -0777 -pe 's/(.*)echo "\$\{KERNELVERSION\}\$\{file_localversion\}\$\{config_localversion\}\$\{LOCALVERSION\}\$\{scm_version\}"/$1echo "\$\{KERNELVERSION\}'"${SUFFIX}"'\$\{config_localversion\}"/s' ./scripts/setlocalversion 2>/dev/null || true
+            fi
+          fi
+
+      # ==================== Set Custom Build Timestamp ====================
+      - name: Set Custom Build Timestamp
+        id: timestamp
+        env:
+          INPUT_TIME: ${{ inputs.build_time }}
+        shell: bash
+        run: |
+          # 读取输入：输入 N/n 或留空时，使用当前 UTC 时间
+          if [[ -n "$INPUT_TIME" && "$INPUT_TIME" != "N" && "$INPUT_TIME" != "n" ]]; then
+            DATESTR="$INPUT_TIME"
+          else
+            DATESTR="$(TZ='UTC' date +'%a %b %d %T %Z %Y')"
+          fi
+
+          # 导出给后续编译流程
+          echo "使用构建时间: $DATESTR"
+          echo "KBUILD_BUILD_TIMESTAMP=$DATESTR" >> "$GITHUB_ENV"
+          echo "KBUILD_BUILD_VERSION=1" >> "$GITHUB_ENV"
+
+          if [ "$GKI_61238" = true ]; then
+            exit 0
+          fi
+          # 统一处理 mkcompile_h 补丁
+          f="$KERNEL_ROOT/common/scripts/mkcompile_h"
+          if [ -f "$f" ]; then
+            if [[ "${{ inputs.kernel_version }}" == "5.10" || "${{ inputs.kernel_version }}" == "5.15" ]]; then
+              echo "应用 5.x 经典时间戳补丁: $f"
+              DATESTR="$DATESTR" perl -pi -e 'my $d = $ENV{DATESTR}; s{UTS_VERSION="\$\(echo \$UTS_VERSION \$CONFIG_FLAGS \$TIMESTAMP \| cut -b -\$UTS_LEN\)"}{UTS_VERSION="#1 SMP PREEMPT $d"}' "$f"
+            else
+              echo "应用 6.x mkcompile_h 补丁: $f"
+              if grep -q 'UTS_VERSION=' "$f"; then
+                DATESTR="$DATESTR" perl -pi -e 'my $d = $ENV{DATESTR}; s{UTS_VERSION="\$\(.*?\)"}{UTS_VERSION="#1 SMP PREEMPT $d"}' "$f"
+              else
+                DATESTR="$DATESTR" perl -0777 -pi -e 'my $d = $ENV{DATESTR}; s{cat <<EOF}{cat <<EOF\n#undef UTS_VERSION\n#define UTS_VERSION "#1 SMP PREEMPT $d" } unless /UTS_VERSION/' "$f"
+              fi
+            fi
+          fi
+
+      - name: Require Zero Patch Rejects Before Compilation
+        id: precheck
+        run: |
+          python3 "$GITHUB_WORKSPACE/build-helpers/check-patch-rejects.py" \
+            "$KERNEL_ROOT" "$GITHUB_WORKSPACE/build-evidence/patch-status.json" pre-compile
+
+      # ==================== Compile Kernel ====================
+      - name: Compile Kernel
+        id: compile
+        uses: nick-fields/retry@v4
+        with:
+          timeout_minutes: 65
+          max_attempts: 3
+          retry_on: timeout
+          command: |
+            echo "::group::构建说明"
+            echo "一般情况下不会出错，除非KSU仓库和SUSFS仓库代码不同。"
+            echo "不要问，不要急，这跟你怎么努力，或者跟我反馈没关系，因为这跟我无关。"
+            echo "等待适配即可，你有能力则自己去SUKISU仓库提交代码，"
+            echo "::endgroup::"
+            
+            echo "当前 KSU 最新提交日期: ${KSU_LATEST_COMMIT_DATE}"
+            echo "当前 SUSFS 最新提交日期: ${SUSFS_LATEST_COMMIT_DATE}"
+            set -ex
+            cd "$KERNEL_ROOT"
+
+            if [ "$GKI_61238" != true ]; then
+              sed -i 's/BUILD_SYSTEM_DLKM=1/BUILD_SYSTEM_DLKM=0/' ./common/build.config.gki.aarch64
+              sed -i '/MODULES_ORDER=android\/gki_aarch64_modules/d' ./common/build.config.gki.aarch64
+              sed -i '/KMI_SYMBOL_LIST_STRICT_MODE/d' ./common/build.config.gki.aarch64
+            fi
+
+            if [ -f "build/build.sh" ]; then
+              # 5.x 内核使用传统构建脚本
+              echo "BUILD_ENGINE=build.sh" >> "$GITHUB_ENV"
+              echo "BUILD_FLAGS=LTO=thin BUILD_CONFIG=common/build.config.gki.aarch64" >> "$GITHUB_ENV"
+              LTO=thin BUILD_CONFIG=common/build.config.gki.aarch64 build/build.sh CC="/usr/bin/ccache clang" || exit 1
+              strings "out/${{ inputs.android_version }}-${{ inputs.kernel_version }}/dist/Image" | grep 'Linux version'
+            else
+              # 6.1+ 内核使用 Bazel 构建
+              # 提取 gki_defconfig 修改到 fragment，避免 bazel trim 检查失败
+              FRAG="common/arch/arm64/configs/ksu.fragment"
+              if [ "$GKI_61238" = true ]; then
+                if [ ! -s "$FRAG" ]; then
+                  awk 'NR==FNR {original[$0]; next} /^CONFIG_.*=/ && !($0 in original) && !seen[$0]++' "$DEFCONFIG.orig" "$DEFCONFIG" > "$FRAG"
+                fi
+                test -s "$FRAG"
+                cp "$FRAG" "$GITHUB_WORKSPACE/build-evidence/ksu.fragment"
+              else
+                diff "$DEFCONFIG.orig" "$DEFCONFIG" | grep '^>' | sed 's/^> //; s/^[[:space:]]*//' | grep -v '=n$' > "$FRAG" || true
+              fi
+              cp "$DEFCONFIG.orig" "$DEFCONFIG"
+              echo "=== KSU Fragment 内容 ==="
+              cat "$FRAG"
+              echo "========================="
+              # 仅当 fragment 非空时传递参数
+              FRAG_FLAG=""
+              if [ -s "$FRAG" ]; then
+                FRAG_FLAG="--defconfig_fragment=//common:arch/arm64/configs/ksu.fragment"
+              fi
+              # 6.12+ 使用 lto=none（Rust 内核模块不兼容 thin LTO）
+              LTO_FLAG="--lto=thin"
+              if [ "${{ inputs.kernel_version }}" = "6.12" ]; then
+                LTO_FLAG="--lto=none"
+              fi
+              PROFILE_FLAGS=""
+              if [ "$GKI_61238" = true ]; then
+                PROFILE_FLAGS="--config=stamp --notrim --nokmi_symbol_list_strict_mode"
+              fi
+              echo "BUILD_ENGINE=Bazel / Kleaf" >> "$GITHUB_ENV"
+              echo "BUILD_FLAGS=--config=fast $PROFILE_FLAGS $LTO_FLAG $FRAG_FLAG //common:kernel_aarch64_dist" >> "$GITHUB_ENV"
+              tools/bazel build --disk_cache=/home/runner/.cache/bazel --config=fast $PROFILE_FLAGS $LTO_FLAG $FRAG_FLAG //common:kernel_aarch64_dist || exit 1
+              strings ./bazel-bin/common/kernel_aarch64/Image | grep 'Linux version'
+            fi
+
+            echo "一般情况下不会出错，除非KSU仓库和SUSFS仓库代码不同。"
+            echo "不要问，不要急，这跟你怎么努力，或者跟我反馈没关系，因为这跟我无关。"
+            echo "等待适配即可，你有能力则自己去SUKISU仓库提交代码，"
+            echo "当前 KSU 最新提交日期: ${KSU_LATEST_COMMIT_DATE}"
+            echo "当前 SUSFS 最新提交日期: ${SUSFS_LATEST_COMMIT_DATE}"
+            echo "如果日期不同或相差过远则补丁失效、编译失败"
+
+      - name: Require Zero Patch Rejects Before Publishing
+        id: postcheck
+        run: |
+          python3 "$GITHUB_WORKSPACE/build-helpers/check-patch-rejects.py" \
+            "$KERNEL_ROOT" "$GITHUB_WORKSPACE/build-evidence/patch-status.json" post-compile
+
+      - name: Verify Compiled Kernel Features and Identity
+        id: legacy_check
+        if: inputs.kernel_version == '5.10' || inputs.kernel_version == '5.15'
+        env:
+          REQUESTED_RELEASE: ${{ inputs.version }}
+          REQUESTED_BUILD_TIME: ${{ inputs.build_time }}
+          VERIFY_SUSFS: ${{ inputs.enable_susfs }}
+          VERIFY_NOMOUNT: ${{ inputs.add_nomount }}
+          VERIFY_VPNHIDE: ${{ inputs.add_vpnhide }}
+          VERIFY_BBG: ${{ inputs.use_bbg }}
+          VERIFY_ZRAM: ${{ inputs.use_zram }}
+          VERIFY_DROIDSPACES: ${{ inputs.droidspaces != 'off' }}
+        run: |
+          python3 "$GITHUB_WORKSPACE/build-helpers/verify-built-kernel.py" \
+            "$KERNEL_ROOT" \
+            "$KERNEL_ROOT/out/${{ inputs.android_version }}-${{ inputs.kernel_version }}/dist/Image" \
+            "$GITHUB_WORKSPACE/build-evidence"
+
+      - name: Verify Android 16 6.12.38 Image and pinned components
+        id: kmi_check
+        if: env.GKI_61238 == 'true'
+        env:
+          VERIFY_SUSFS: ${{ inputs.enable_susfs }}
+          VERIFY_NOMOUNT: ${{ inputs.add_nomount }}
+          VERIFY_VPNHIDE: ${{ inputs.add_vpnhide }}
+          VERIFY_BBG: ${{ inputs.use_bbg }}
+          VERIFY_ZRAM: ${{ inputs.use_zram }}
+        run: |
+          python3 -B "$PROFILE/verify.py" "$KERNEL_ROOT" "$GITHUB_WORKSPACE/build-evidence"
+          evidence="$GITHUB_WORKSPACE/build-evidence"
+          cp "$KERNEL_ROOT/bazel-bin/common/kernel_aarch64/Module.symvers" "$evidence/Module.symvers"
+          python3 -B "$PROFILE/boot/radio.py" compare "$RADIO_MODULES" "$evidence/Module.symvers" "$evidence/kmi-comparison.json"
+
+      - name: Test unmodified Wi-Fi, Bluetooth and NFC modules under ARM64 QEMU
+        id: radio_check
+        if: env.GKI_61238 == 'true'
+        run: |
+          sudo apt-get install -y --no-install-recommends qemu-system-arm golang-go
+          export PATH="/usr/bin:$PATH"
+          qemu-system-aarch64 --version
+          go version
+          python3 -B "$PROFILE/boot/smoke.py" "$KERNEL_ROOT/bazel-bin/common/kernel_aarch64/Image" "$GITHUB_WORKSPACE/build-evidence/radio-qemu.log" "$RADIO_MODULES"
+
+      - name: Boot the complete 6.12.38 profile in an isolated ARM64 guest
+        id: boot_check
+        if: env.GKI_61238 == 'true' && inputs.use_bbg && inputs.use_zram && inputs.add_nomount && inputs.add_vpnhide && inputs.enable_susfs
+        run: |
+          export PATH="/usr/bin:$PATH"
+          python3 -B "$PROFILE/boot/smoke.py" "$KERNEL_ROOT/bazel-bin/common/kernel_aarch64/Image" "$GITHUB_WORKSPACE/build-evidence/qemu.log"
+
+      - name: Upload Verified Build Configuration
+        id: evidence
+        if: inputs.kernel_version == '5.10' || inputs.kernel_version == '5.15' || env.GKI_61238 == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ inputs.ksu_variant }}_kernel-${{ env.CONFIG }}${{ env.KMI_SUFFIX }}-BuildEvidence
+          path: build-evidence/
+          if-no-files-found: error
+
+      # ==================== Prepare Boot Images ====================
+      - name: Prepare Boot Images
+        id: images
+        run: |
+          mkdir -p bootimgs
+
+          if [ "${{ inputs.android_version }}" == "android12" ] || [ "${{ inputs.android_version }}" == "android13" ]; then
+            SRC_DIR="$KERNEL_ROOT/out/${{ inputs.android_version }}-${{ inputs.kernel_version }}/dist"
+          else
+            SRC_DIR="$KERNEL_ROOT/bazel-bin/common/kernel_aarch64"
+          fi
+
+          cp "$SRC_DIR/Image" ./bootimgs/
+          cp "$SRC_DIR/Image.lz4" ./bootimgs/
+          cp "$SRC_DIR/Image" ./
+          cp "$SRC_DIR/Image.lz4" ./
+          gzip -n -c -9 ./Image > ./Image.gz
+
+      # ==================== Prepare AnyKernel3 Package ====================
+      # The AnyKernel3 directory is staged in place; upload-artifact wraps it
+      # into the downloadable zip, so the downloaded artifact IS the flashable
+      # AnyKernel3 zip — no double extraction needed.
+      - name: Prepare AnyKernel3 Package
+        id: package
+        run: |
+          cd $ANYKERNEL3
+          ZIP_NAME="${{ inputs.android_version }}-${{ inputs.kernel_version }}.${{ inputs.sub_level }}-${{ inputs.os_patch_level }}-AnyKernel3.zip"
+          mv ../Image ./Image
+          if [ "$GKI_61238" = true ]; then
+            expected=$(jq -r .image_sha256 "$GITHUB_WORKSPACE/build-evidence/build.json")
+            echo "$expected  Image" | sha256sum -c -
+            python3 -B "$GITHUB_WORKSPACE/build-helpers/test-anykernel-installer.py" "$PWD"
+          fi
+          echo "ZIP_NAME=$ZIP_NAME" >> $GITHUB_ENV
+
+      # ==================== Collect Patch Rejects ====================
+      - name: Collect Patch Rejects (.rej)
+        id: collect_rejects
+        if: always() && steps.sources.outcome == 'success'
+        run: |
+          REJECTS_DIR="$GITHUB_WORKSPACE/patch-rejects"
+          mkdir -p "$REJECTS_DIR"
+
+          mapfile -t REJS < <(find "$KERNEL_ROOT" -type f -name '*.rej')
+          REJ_COUNT=${#REJS[@]}
+          echo "Found $REJ_COUNT .rej files"
+          echo "REJ_COUNT=$REJ_COUNT" >> $GITHUB_ENV
+
+          if [ "$REJ_COUNT" -gt 0 ]; then
+            for REJ in "${REJS[@]}"; do
+              REL="${REJ#"$KERNEL_ROOT"/}"
+              DEST="$REJECTS_DIR/$REL"
+              mkdir -p "$(dirname "$DEST")"
+              cp "$REJ" "$DEST"
+
+              ORIG="${REJ%.rej}"
+              if [ -f "$ORIG" ]; then
+                cp "$ORIG" "${DEST%.rej}"
+              fi
+              echo "$REL" >> "$REJECTS_DIR/index.txt"
+            done
+          fi
+
+      # ==================== Upload Kernel Artifacts ====================
+      # Upload the AnyKernel3 staging directory directly — upload-artifact
+      # produces a single downloadable .zip whose contents are exactly the
+      # AnyKernel3 flashable tree, so it flashes without an extra extract.
+      - name: Upload Kernel Artifacts
+        id: installer
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ inputs.ksu_variant }}_kernel-${{ env.CONFIG }}${{ env.KMI_SUFFIX }}-AnyKernel3
+          path: ${{ env.ANYKERNEL3 }}/
+          if-no-files-found: error
+          compression-level: 0
+
+      # ==================== Upload Patch Rejects ====================
+      - name: Upload Patch Rejects
+        id: rejects
+        if: always() && env.REJ_COUNT > 0
+        uses: actions/upload-artifact@v6
+        with:
+          name: ${{ inputs.ksu_variant }}_kernel-${{ env.CONFIG }}-Rejects
+          path: patch-rejects/
+          if-no-files-found: ignore
+          compression-level: 9
+
+      - name: Publish English build specifications
+        id: specifications
+        if: always()
+        env:
+          BUILD_STATUS: ${{ job.status }}
+          REPORT_INPUTS: ${{ toJSON(inputs) }}
+          REPORT_STEPS: ${{ toJSON(steps) }}
+        run: |
+          if [ ! -f build-helpers/build-report.py ]; then
+            echo "## GKI build stopped before the report generator was available" >> "$GITHUB_STEP_SUMMARY"
+            echo "No kernel was published. See the failed step in the job log." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          python3 -B build-helpers/build-report.py
+
+      - name: Upload Markdown and JSON specifications
+        id: report_archive
+        if: always() && steps.specifications.outcome == 'success'
+        uses: actions/upload-artifact@v6
+        with:
+          name: Specifications-${{ inputs.android_version }}-${{ inputs.kernel_version }}.${{ inputs.sub_level }}-${{ inputs.os_patch_level }}${{ env.KMI_SUFFIX }}-attempt-${{ github.run_attempt }}
+          path: build-specifications/
+          if-no-files-found: error
+
+      - name: Link downloadable build specifications
+        if: always() && steps.report_archive.outcome == 'success'
+        env:
+          REPORT_URL: ${{ steps.report_archive.outputs.artifact-url }}
+        run: |
+          printf '[Download build specifications (Markdown and JSON)](%s)\n' "$REPORT_URL" >> "$GITHUB_STEP_SUMMARY"

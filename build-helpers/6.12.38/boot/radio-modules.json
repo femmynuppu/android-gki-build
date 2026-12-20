@@ -1,0 +1,150 @@
+{
+  "release": "6.12.38-android16-5-g501f58f107ab-ab13974591-4k",
+  "sources": {
+    "gki": {
+      "repository": "kernel/prebuilts/6.12/arm64",
+      "revision": "53f5d249d8ca2d350a65cdf8e8131599b1c9f9e0"
+    },
+    "virtual-device": {
+      "repository": "kernel/prebuilts/common-modules/virtual-device/6.12/arm64",
+      "revision": "b072f64574aa29c327b200e70fdc861be14ab01c"
+    }
+  },
+  "modules": [
+    {
+      "file": "rfkill.ko",
+      "source": "gki",
+      "sha256": "1f57c264649499ecec924b81564b6c23d63b37cb69beb2cb09b18432aa27ad6b"
+    },
+    {
+      "file": "bluetooth.ko",
+      "source": "gki",
+      "sha256": "3fa1ef48408c275dc981a2c8334c6d46c8c0b0fae05c34818277a160518e813c"
+    },
+    {
+      "file": "nfc.ko",
+      "source": "gki",
+      "sha256": "d0806de6b832d8a6ea3c054b3a2a19f7f6983c9162efb13c315261ce5305e957"
+    },
+    {
+      "file": "btbcm.ko",
+      "source": "gki",
+      "sha256": "17f03dcedbc157342295e72eb9cc900d321ddce7c1a67562d0848eaae8fc254c"
+    },
+    {
+      "file": "btqca.ko",
+      "source": "gki",
+      "sha256": "999be0e9463cfd5b20fd1893aa18525c87015d70cfc2937ac22ea4a0d9b5ed58"
+    },
+    {
+      "file": "pwrseq-core.ko",
+      "source": "gki",
+      "sha256": "8e59cfc9e48e126dc6409e203dfc9674d762458ca3e4d5ded61751d84e42bbcd"
+    },
+    {
+      "file": "hci_uart.ko",
+      "source": "gki",
+      "sha256": "2532773fc568e73a8e95ee74c10792bb665becb2a8efda8b2bcbc8a341754cfa"
+    },
+    {
+      "file": "btsdio.ko",
+      "source": "gki",
+      "sha256": "892369a17dc737da73d5d22ad4fe2f2251300d4ec349a2de563770fce39aff34"
+    },
+    {
+      "file": "rfcomm.ko",
+      "source": "gki",
+      "sha256": "49db0859da67489f768aa63401e37237a8ba3d9f9edb46bff1f7235cedc7cdca"
+    },
+    {
+      "file": "hidp.ko",
+      "source": "gki",
+      "sha256": "8b03d71b8188bd49dc859bac0e32c981a0eeaccc018f60fd920a4b50cd6120ed"
+    },
+    {
+      "file": "libarc4.ko",
+      "source": "gki",
+      "sha256": "27c4c4a9e620da62a1c42ff0c980c3a3569213b2f0dd0b00840bac75c08fa3b2"
+    },
+    {
+      "file": "cfg80211.ko",
+      "source": "virtual-device",
+      "sha256": "1583a0d78514f2cb599119f17b1838fc57ee439a42b22e255365485c7a22c8bd"
+    },
+    {
+      "file": "mac80211.ko",
+      "source": "virtual-device",
+      "sha256": "5b5a449aebce50b9bf31336511f182133bb7c6ce1fd5bff001a60ddd6d99d484"
+    },
+    {
+      "file": "mac80211_hwsim.ko",
+      "source": "virtual-device",
+      "sha256": "9260e818e3acd771f1a5de4769ae9df5faa9e0d76c969354777a51fc48e0dea2"
+    },
+    {
+      "file": "virt_wifi.ko",
+      "source": "virtual-device",
+      "sha256": "51e82f889a7c4037099ac7f23c92322a36b31e953894ab4bf9c2967833833daa"
+    },
+    {
+      "file": "btintel.ko",
+      "source": "virtual-device",
+      "sha256": "ab9c7f77b29159adf27eddf556c65e0882fd70331ead02ac270a36867c25119a"
+    },
+    {
+      "file": "btrtl.ko",
+      "source": "virtual-device",
+      "sha256": "66de3dd10fcdb19b8155516575e97a608e4466a23fa476fb831f84530e211187"
+    },
+    {
+      "file": "btusb.ko",
+      "source": "virtual-device",
+      "sha256": "d4ec253a3e34f73e0fb09aca942dc2af71dbe1c0e9a77152523bb0042567c631"
+    },
+    {
+      "file": "hci_vhci.ko",
+      "source": "virtual-device",
+      "sha256": "7d500830c64ee28b893aa654218d4b504b72fd374b4fa68b8cf8c8d982d3bcca"
+    },
+    {
+      "file": "mt76.ko",
+      "source": "virtual-device",
+      "sha256": "257a1e7c85a7420a4f99449528b2eb1c73ef067da825d476f1a4c977eeaa46ce"
+    },
+    {
+      "file": "mt76-usb.ko",
+      "source": "virtual-device",
+      "sha256": "7b9f6ff43663fd00115dcb1a9972cbebbeb8e5d9e2b8f54172417d3adf77cc0f"
+    },
+    {
+      "file": "mt76x02-lib.ko",
+      "source": "virtual-device",
+      "sha256": "b10f0d4701afca6bf8a74046885da8ab0644e2a582518b59e8ada927b4867ab8"
+    },
+    {
+      "file": "mt76x02-usb.ko",
+      "source": "virtual-device",
+      "sha256": "e65a0d2ee352f4d57cea3b912292450280d2feec4eb39c360ad1124d08dfbfca"
+    },
+    {
+      "file": "mt76x0-common.ko",
+      "source": "virtual-device",
+      "sha256": "fc163a54aa3a0bead7d7796f39d1563750217e1bcdcdd51ca8a1f78790a0622a"
+    },
+    {
+      "file": "mt76x0u.ko",
+      "source": "virtual-device",
+      "sha256": "92492056f3981299e7324de6185bee7b9d4c1f40331e58bff9e93b30f1fbfc4f"
+    },
+    {
+      "file": "mt76x2-common.ko",
+      "source": "virtual-device",
+      "sha256": "c46c7fe8c94b8248730fb8a36616dbd3f190f6e1759d352ac34138dae9b3b731"
+    },
+    {
+      "file": "mt76x2u.ko",
+      "source": "virtual-device",
+      "sha256": "cf96b689fd8c7c202582f5ec6e53a7b489a0d4e5e83c6cd417c95fa74396134b"
+    }
+  ]
+}

@@ -1,0 +1,74 @@
+--- a/drivers/block/zram/Kconfig
++++ b/drivers/block/zram/Kconfig
+@@ -43,6 +43,18 @@
+ 	depends on ZRAM
+ 	select 842_COMPRESS
+ 	select 842_DECOMPRESS
++
++config ZRAM_BACKEND_LZ4K
++	bool "lz4k compression support"
++	depends on ZRAM && ARM64_4K_PAGES
++
++config ZRAM_BACKEND_LZ4KD
++	bool "lz4kd compression support"
++	depends on ZRAM && ARM64_4K_PAGES
++
++config ZRAM_BACKEND_LZ4K_OPLUS
++	bool "lz4k_oplus compression support"
++	depends on ZRAM && ARM64_4K_PAGES
+ 
+ config ZRAM_BACKEND_FORCE_LZO
+ 	depends on ZRAM
+@@ -90,6 +102,10 @@
+ 	bool "842"
+ 	depends on ZRAM_BACKEND_842
+ 
++config ZRAM_DEF_COMP_LZ4KD
++	bool "lz4kd"
++	depends on ZRAM_BACKEND_LZ4KD
++
+ endchoice
+ 
+ config ZRAM_DEF_COMP
+@@ -102,6 +118,7 @@
+ 	default "zstd" if ZRAM_DEF_COMP_ZSTD
+ 	default "deflate" if ZRAM_DEF_COMP_DEFLATE
+ 	default "842" if ZRAM_DEF_COMP_842
++	default "lz4kd" if ZRAM_DEF_COMP_LZ4KD
+ 	default "unset-value"
+ 
+ config ZRAM_WRITEBACK
+--- a/drivers/block/zram/Makefile
++++ b/drivers/block/zram/Makefile
+@@ -9,4 +9,8 @@
+ zram-$(CONFIG_ZRAM_BACKEND_DEFLATE)	+= backend_deflate.o
+ zram-$(CONFIG_ZRAM_BACKEND_842)		+= backend_842.o
+ 
++zram-$(CONFIG_ZRAM_BACKEND_LZ4K)	+= backend_lz4k.o lz4k_encode.o lz4k_decode.o
++zram-$(CONFIG_ZRAM_BACKEND_LZ4KD)	+= backend_lz4kd.o lz4kd_encode.o lz4kd_decode.o
++zram-$(CONFIG_ZRAM_BACKEND_LZ4K_OPLUS)	+= backend_lz4k_oplus.o lz4k_compress.o lz4k_decompress.o
++
+ obj-$(CONFIG_ZRAM)	+=	zram.o
+--- a/drivers/block/zram/zcomp.c
++++ b/drivers/block/zram/zcomp.c
+@@ -20,7 +20,20 @@
+ #include "backend_deflate.h"
+ #include "backend_842.h"
+ 
++extern const struct zcomp_ops backend_lz4k;
++extern const struct zcomp_ops backend_lz4kd;
++extern const struct zcomp_ops backend_lz4k_oplus;
++
+ static const struct zcomp_ops *backends[] = {
++#if IS_ENABLED(CONFIG_ZRAM_BACKEND_LZ4K)
++	&backend_lz4k,
++#endif
++#if IS_ENABLED(CONFIG_ZRAM_BACKEND_LZ4KD)
++	&backend_lz4kd,
++#endif
++#if IS_ENABLED(CONFIG_ZRAM_BACKEND_LZ4K_OPLUS)
++	&backend_lz4k_oplus,
++#endif
+ #if IS_ENABLED(CONFIG_ZRAM_BACKEND_LZO)
+ 	&backend_lzorle,
+ 	&backend_lzo,

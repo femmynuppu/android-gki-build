@@ -1,0 +1,55 @@
+{
+  "checked_at": "2026-11-20",
+  "anykernel3": {
+    "url": "https://github.com/osm0sis/AnyKernel3.git",
+    "ref": "master",
+    "commit": "41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1",
+    "base_version": "20261026"
+  },
+  "nomount": {
+    "url": "https://github.com/maxsteeel/nomount.git",
+    "ref": "master",
+    "commit": "dcd77d03e9912f397a586d7da81694d1628f170e",
+    "version": "2.3.1",
+    "verified_run": "https://github.com/maxsteeel/nomount/actions/runs/44598848478"
+  },
+  "susfs": {
+    "url": "https://gitlab.com/simonpunk/susfs4ksu.git",
+    "ref": "gki-android12-5.10",
+    "commit": "784ac9e6fd49bb02499b5b60c57ccc9d0c680204",
+    "version": "2.4.0"
+  },
+  "vpnhide": {
+    "url": "https://github.com/okhsunrog/vpnhide.git",
+    "ref": "main",
+    "commit": "b0999b7db7356cd2b7809bb762ab92f6b507b739",
+    "version": "1.3.1"
+  },
+  "droidspaces": {
+    "url": "https://github.com/ravindu644/Droidspaces-OSS.git",
+    "ref": "main",
+    "commit": "cdadb9eb5d0f86aacffff60776333e6f6b73a30a"
+  },
+  "bbg": {
+    "url": "https://github.com/vc-teahouse/Baseband-guard.git",
+    "ref": "main",
+    "commit": "028ff7fd509e2104596da7cc1ef8e6ce2a0c9082"
+  },
+  "bakasu": {
+    "url": "https://github.com/Baka-SU/BakaSU.git",
+    "ref": "main",
+    "commit": "548d1dda060ca198823d8808804d01f5209ef4a9"
+  },
+  "sukisu_patches": {
+    "url": "https://github.com/ShirkNeko/SukiSU_patch.git",
+    "commit": "eec45788c9a115e5498040298133336d6b6071dd"
+  },
+  "kernel_patches": {
+    "url": "https://github.com/WildKernels/kernel_patches.git",
+    "commit": "b6690c6c66a05f873faf460daaaac1c84de9d720"
+  },
+  "action_build": {
+    "url": "https://github.com/Numbersf/Action-Build.git",
+    "commit": "d8e1dff309f8ab35b40afbf27d5444e095be8010"
+  }
+}

@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'">
+<title>KYRO · Xiaomi 13T</title>
+<link rel="stylesheet" href="style.css">
+<script defer src="app.js"></script>
+</head>
+<body>
+<svg aria-hidden="true" class="sprites" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="bolt" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="20" rx="5"/><path d="m13.5 5-7 9h5l-1 5 7-9h-5z"/></symbol>
+  <symbol id="cpu" viewBox="0 0 24 24"><rect x="5" y="5" width="14" height="14" rx="4"/><rect x="9" y="9" width="6" height="6" rx="1.5"/><path d="M9 2v3m6-3v3M2 9h3m-3 6h3M19 9h3m-3 6h3M9 19v3m6-3v3"/></symbol>
+  <symbol id="adjust" viewBox="0 0 24 24"><path d="M3 6h3m5 0h10M3 12h10m5 0h3M3 18h4m5 0h9"/><circle cx="8.5" cy="6" r="2.2"/><circle cx="15.5" cy="12" r="2.2"/><circle cx="9.5" cy="18" r="2.2"/></symbol>
+  <symbol id="archive" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="5" rx="1.8"/><path d="M5 8v10a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3V8M9 12h6"/></symbol>
+  <symbol id="screen" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="4"/><path d="M10 19h4M8 12h2l2-5 2 7 1-3h1"/></symbol>
+  <symbol id="hand" viewBox="0 0 24 24"><path d="M6 8a5 5 0 0 1 10 0M9.5 14V8a1.5 1.5 0 1 1 3 0v4l1-1a2 2 0 0 1 2.5 0l3 2v3a5 5 0 0 1-5 5h-2a5 5 0 0 1-4-2l-3-4a1.6 1.6 0 0 1 2.2-2.2z"/></symbol>
+  <symbol id="thermometer" viewBox="0 0 24 24"><path d="M9 12V6a3 3 0 0 1 6 0v6a5 5 0 1 1-6 0ZM12 10v6m6-9h2m-2 3h1"/><circle cx="12" cy="16" r="1"/></symbol>
+  <symbol id="layers" viewBox="0 0 24 24"><rect x="2" y="8" width="20" height="8" rx="2"/><path d="M7 11v2m5-2v2m5-2v2M9 2l3 3 3-3M9 22l3-3 3 3"/></symbol>
+  <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2 21 5v6q0 7-9 11-9-4-9-11V5zM6.5 12H9l2-4.5 2.5 8 1.5-3.5h2.5"/></symbol>
+  <symbol id="net" viewBox="0 0 24 24"><path d="M4 19a10 10 0 1 1 16 0M5.5 13H4m8-6V5m6.5 8H20M12 14l4-5M7 19h10m-2-2 2 2-2 2"/><circle cx="12" cy="14" r="1"/></symbol>
+  <symbol id="grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><path d="M17.5 14v7M14 17.5h7"/></symbol>
+  <symbol id="chev" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="moon" viewBox="0 0 24 24"><path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/></symbol>
+  <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></symbol>
+  <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.5"/></symbol>
+  <symbol id="cell" viewBox="0 0 24 24"><path d="M4 6h13q2 0 2 2v8q0 2-2 2H4q-2 0-2-2V8q0-2 2-2Zm18 4v4M8 12l2 2 4-4"/></symbol>
+  <symbol id="chip" viewBox="0 0 24 24"><path d="M3 7l9-5 9 5-9 5-9-5Zm0 5 9 5 9-5M3 17l9 5 9-5"/></symbol>
+  <symbol id="gamepad" viewBox="0 0 24 24"><path d="M9 6h6q4 0 5 4l2 7q0 4-4 2l-3-3H9l-3 3q-4 2-4-2l2-7q1-4 5-4ZM6 11h4m-2-2v4m7-1h.2m2-2h.2"/></symbol>
+</svg>
+<main>
+<header>
+  <div class="brand">
+    <svg class="logo" viewBox="0 0 44 44" aria-hidden="true">
+      <defs><linearGradient id="ky" x1="0" x2=".9" y1="0" y2=".85"><stop stop-color="#52b2ff"/><stop offset=".64" stop-color="#1967ff"/><stop offset="1" stop-color="#363aee"/></linearGradient></defs>
+      <path fill="url(#ky)" d="M3 1h12v13L28 1h11v7L25 22l14 14v7H28L15 30 3 43z"/><path fill="#00bdff" opacity=".55" d="M15 14 28 1h11v7L25 22 15 32z"/>
+      <path fill="#143cda" opacity=".36" d="m15 14 10 8-10 10-7-10z"/>
+    </svg>
+    <div><h1>KYRO</h1><p>Xiaomi 13T</p></div>
+  </div>
+  <button id="id" lang="id" class="lang" aria-pressed="true" aria-label="Bahasa Indonesia"><svg viewBox="0 0 30 20" aria-hidden="true"><path fill="#fff" d="M0 0h30v20H0z"/><path fill="#e92839" d="M0 0h30v10H0z"/></svg></button>
+  <button id="en" lang="en" class="lang" aria-pressed="false" aria-label="English"><svg viewBox="0 0 30 20" aria-hidden="true"><path fill="#183d87" d="M0 0h30v20H0z"/><path stroke="white" stroke-width="4" d="m0 0 30 20M0 20 30 0"/><path stroke="#de2442" stroke-width="1.6" d="M0 0l30 20M0 20 30 0"/><path stroke="white" stroke-width="7" d="M15 0v20M0 10h30"/><path stroke="#de2442" stroke-width="4" d="M15 0v20M0 10h30"/></svg></button>
+  <button id="theme" aria-label="Ganti tema"><svg aria-hidden="true"><use href="#moon"/></svg></button>
+  <button id="about" aria-label="Tentang KYRO"><svg aria-hidden="true"><use href="#info"/></svg></button>
+</header>
+<section class="hero panel" aria-label="Ringkasan">
+  <div class="lead" id="intro">
+    <div><h2 id="headline">Membaca sensor</h2><p id="summary">Menunggu data dari KernelSU.</p></div>
+  </div>
+  <dl class="memoryTop" id="memoryTop" hidden>
+    <div class="meter ram">
+      <dt>RAM<span class="sr" data-en=" used / total"> terpakai / total</span></dt>
+      <dd class="dial" aria-hidden="true"><svg viewBox="0 0 128 72"><path d="M9 65A55 55 0 1 1 119 65" pathLength="100"/><path id="ramBar" class="sweep" d="M9 65A55 55 0 1 1 119 65" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="100"/></svg><strong id="ramPercent">–</strong></dd>
+      <dd id="ram">–</dd>
+    </div>
+    <div class="meter zram">
+      <dt>ZRAM<span class="sr" data-en=" used / active"> terpakai / aktif</span></dt>
+      <dd class="dial" aria-hidden="true"><svg viewBox="0 0 128 72"><path d="M9 65A55 55 0 1 1 119 65" pathLength="100"/><path id="zramBar" class="sweep" d="M9 65A55 55 0 1 1 119 65" pathLength="100" stroke-dasharray="100 100" stroke-dashoffset="100"/></svg><strong id="zramPercent">–</strong></dd>
+      <dd id="zramTop">–</dd>
+    </div>
+  </dl>
+  <svg aria-hidden="true" class="waves" viewBox="0 0 360 42" preserveAspectRatio="none">
+    <path d="M-8 7 C65 4 73 48 160 23 S270 56 368 1"/>
+    <path d="M-8 9 C65 6 73 46 160 22 S270 53 368 4"/>
+    <path d="M-8 11 C65 8 73 44 160 21 S270 50 368 7"/>
+    <path d="M-8 13 C65 10 73 42 160 20 S270 47 368 10"/>
+    <path d="M-8 15 C65 12 73 40 160 19 S270 44 368 13"/>
+    <path d="M-8 17 C65 14 73 38 160 18 S270 41 368 16"/>
+    <path d="M-8 19 C65 16 73 36 160 17 S270 38 368 19"/>
+    <path d="M-8 21 C65 18 73 34 160 16 S270 35 368 22"/>
+    <path d="M-8 23 C65 20 73 32 160 15 S270 32 368 25"/>
+    <path d="M-8 25 C65 22 73 30 160 14 S270 29 368 28"/>
+    <path d="M-8 27 C65 24 73 28 160 13 S270 26 368 31"/>
+    <path d="M-8 29 C65 26 73 26 160 12 S270 23 368 34"/>
+  </svg>
+  <dl class="trio">
+    <div id="batteryTemp"><dt><svg aria-hidden="true"><use href="#thermometer"/></svg><span data-en="Battery temp">Suhu baterai</span></dt><dd id="temp">–</dd></div>
+    <div><dt><svg aria-hidden="true"><use href="#screen"/></svg><span data-en="Display">Layar</span></dt><dd id="hz">–</dd></div>
+    <div><dt><svg aria-hidden="true"><use href="#hand"/></svg><span data-en="Touch">Sentuhan</span></dt><dd id="topTouch">–</dd></div>
+  </dl>
+</section>
+<div class="stamp"><button id="detail">Lihat monitor <svg aria-hidden="true"><use href="#chev"/></svg></button><span id="sampleTime">Menunggu data</span><button id="retry" hidden><span data-en="Retry">Coba lagi</span></button></div>
+<p id="careNotice" role="status" class="notice" hidden></p>
+<p id="rateNotice" role="status" class="notice" hidden></p>
+<p id="capNotice" role="status" class="notice" hidden></p>
+<p id="conflict" role="status" class="notice" hidden></p>
+<nav aria-label="Tampilan">
+  <button id="prefs" aria-pressed="true" aria-controls="settings"><span data-en="Settings">Pengaturan</span></button>
+  <button id="live" aria-pressed="false" aria-controls="monitor">Monitor</button>
+</nav>
+<section id="settings">
+  <h3 class="sr"><span data-en="Performance and display">Performa dan layar</span></h3>
+  <div class="panel">
+    <button class="row" id="profile"><i><svg aria-hidden="true"><use href="#bolt"/></svg></i><span><span data-en="Power profile">Profil daya</span><small id="profileHelp">CPU dan GPU</small></span><b></b><svg aria-hidden="true"><use href="#chev"/></svg></button>
+    <button class="row" id="rate"><i class="purple"><svg aria-hidden="true"><use href="#screen"/></svg></i><span>Refresh rate<small id="rateHelp">Frekuensi layar</small></span><b></b><svg aria-hidden="true"><use href="#chev"/></svg></button>
+    <label class="row"><i class="teal"><svg aria-hidden="true"><use href="#hand"/></svg></i><span><span data-en="480 Hz touch">Sentuhan 480 Hz</span><small id="touchHelp">Menunggu informasi driver</small></span><input type="checkbox" role="switch" id="touch"></label>
+  </div>
+  <h3 data-en="CPU and GPU">CPU dan GPU</h3>
+  <div class="panel">
+    <button class="row" id="tune"><i class="cyan"><svg aria-hidden="true"><use href="#cpu"/></svg></i><span><span data-en="CPU and GPU limits">Batas CPU dan GPU</span><small data-en="3 CPU clusters and Mali GPU">3 kelompok CPU dan GPU Mali</small></span><b></b><svg aria-hidden="true"><use href="#chev"/></svg></button>
+    <button class="row" id="generate"><i class="amber"><svg aria-hidden="true"><use href="#chip"/></svg></i><span><span data-en="Generate a profile">Buat profil otomatis</span><small data-en="Use available CPU and GPU frequencies">Hitung batas dari frekuensi yang tersedia</small></span><b></b><svg aria-hidden="true"><use href="#chev"/></svg></button>
+  </div>
+  <h3><span data-en="Automation">Pengaturan otomatis</span></h3>
+  <div class="panel">
+    <button class="row" id="perApp"><i><svg aria-hidden="true"><use href="#grid"/></svg></i><span><span data-en="App profiles">Profil per aplikasi</span><small><span data-en="Power, display and touch settings">Atur daya, layar, dan sentuhan</span></small></span><b></b><svg aria-hidden="true"><use href="#chev"/></svg></button>
+    <button class="row" id="gameModes"><i class="coral"><svg aria-hidden="true"><use href="#gamepad"/></svg></i><span><span data-en="Android Game Mode">Mode game Android</span><small data-en="Check supported modes for each game">Pilih mode yang didukung tiap game</small></span><b></b><svg aria-hidden="true"><use href="#chev"/></svg></button>
+    <button class="row" id="library"><i class="purple"><svg aria-hidden="true"><use href="#archive"/></svg></i><span><span data-en="Saved profiles">Profil tersimpan</span><small data-en="5 manual slots and 5 automatic backups">5 slot manual dan 5 cadangan otomatis</small></span><svg aria-hidden="true"><use href="#chev"/></svg></button>
+    <label class="row"><i class="purple"><svg aria-hidden="true"><use href="#moon"/></svg></i><span><span data-en="Save power with screen off">Hemat saat layar mati</span><small><span data-en="Resume your profile when the screen wakes.">Kembali ke profil semula saat layar menyala.</span></small></span><input type="checkbox" role="switch" id="sleep"></label>
+  </div>
+  <h3 data-en="Battery and temperature">Baterai dan suhu</h3>
+  <div class="panel">
+    <button class="row" id="care"><i class="teal"><svg aria-hidden="true"><use href="#cell"/></svg></i><span><span data-en="Charge reminder">Pengingat baterai</span><small data-en="Get notified when the battery reaches 75–90%">Beri tahu saat baterai mencapai 75–90%</small></span><b></b><svg aria-hidden="true"><use href="#chev"/></svg></button>
+    <button class="row" id="adaptive"><i class="coral"><svg aria-hidden="true"><use href="#thermometer"/></svg></i><span><span data-en="KYRO heat response">Respons suhu KYRO</span><small id="heatHelp">Sesi ini dan setelah reboot</small></span><b></b><svg aria-hidden="true"><use href="#chev"/></svg></button>
+    <button class="row" id="sleepProfile"><i class="purple"><svg aria-hidden="true"><use href="#moon"/></svg></i><span><span data-en="Screen-off profile">Profil layar mati</span><small data-en="Used when screen-off savings are on">Berlaku saat hemat layar mati aktif</small></span><b></b><svg aria-hidden="true"><use href="#chev"/></svg></button>
+  </div>
+  <h3><span data-en="Memory and network">Memori dan jaringan</span></h3>
+  <div class="panel">
+    <button class="row" id="memory"><i class="purple"><svg aria-hidden="true"><use href="#layers"/></svg></i><span>ZRAM<small id="memHelp">Ukuran dan algoritma</small></span><b></b><svg aria-hidden="true"><use href="#chev"/></svg></button>
+    <button class="row" id="pageMode"><i class=""><svg aria-hidden="true"><use href="#chip"/></svg></i><span><span data-en="Swap read-ahead">Baca swap</span><small data-en="Choose how many pages to read from ZRAM">Atur jumlah halaman yang dibaca dari ZRAM</small></span><b></b><svg aria-hidden="true"><use href="#chev"/></svg></button>
+    <div class="feature">
+      <label class="row"><i class="amber"><svg aria-hidden="true"><use href="#shield"/></svg></i><span>RAM Guard<small id="guardHelp" data-en="Not recommended. Monitoring can cause CPU spikes.">Tidak disarankan. Pemantauan bisa membuat beban CPU melonjak.</small></span><input type="checkbox" role="switch" id="guard" aria-label="RAM Guard" aria-describedby="guardHelp guardCopy"></label>
+      <p id="guardCopy" data-en="Checks available RAM every 6 seconds. Monitor shows a warning when 10% or less is available.">Memeriksa sisa RAM tiap 6 detik. Monitor memberi peringatan saat RAM yang tersedia tinggal 10% atau kurang.</p>
+      <button class="more" id="guardDetail" data-en="How RAM Guard works">Cara kerja RAM Guard</button>
+    </div>
+    <div class="feature">
+      <label class="row"><i class="teal"><svg aria-hidden="true"><use href="#net"/></svg></i><span>TCP BBR<small id="bbrName" lang="en">Bottleneck Bandwidth and <wbr>Round‑Trip Time</small></span><input type="checkbox" role="switch" id="bbr" aria-label="TCP BBR" aria-describedby="bbrName bbrCopy tcpHelp"></label>
+      <p id="bbrCopy" data-en="BBR estimates how much data the network can carry and how long a round trip takes to pace outgoing TCP traffic.">BBR mengatur laju kirim data TCP berdasarkan perkiraan kapasitas jaringan dan waktu bolak-balik paket.</p>
+      <div class="tcpStatus"><small id="tcpHelp">Menunggu informasi kernel</small><button class="more" id="bbrDetail" data-en="How BBR works">Cara kerja BBR</button></div>
+    </div>
+  </div>
+  <button class="link" id="undo" hidden><span data-en="Load previous profile">Muat profil sebelumnya</span></button>
+  <button class="link" id="reset"><span data-en="Restore defaults">Pulihkan setelan awal</span></button>
+</section>
+<section id="monitor" hidden>
+  <h3><span data-en="Active profile">Profil aktif</span></h3>
+  <dl class="panel readings"><div><dt><span data-en="Power profile">Profil daya</span></dt><dd id="active">–</dd></div><div><dt><span data-en="Trigger">Pemicu</span></dt><dd id="reason">–</dd></div></dl>
+  <h3 id="thermalTitle" tabindex="-1" data-en="Thermal diagnostics">Diagnostik suhu</h3>
+  <dl class="panel readings platform">
+    <div><dt>Thermal HAL</dt><dd id="halReady">–</dd></div>
+    <div><dt data-en="Current skin sensor · HAL">Suhu permukaan · HAL</dt><dd id="skinC">–</dd></div>
+    <div><dt data-en="Skin status · HAL">Status permukaan · HAL</dt><dd id="skinSeverity">–</dd></div>
+    <div><dt data-en="Active / readable zones">Zona aktif / terbaca</dt><dd id="zoneCount">–</dd></div>
+    <div><dt data-en="PowerHAL AIDL">PowerHAL AIDL</dt><dd id="powerHal">–</dd></div>
+    <div><dt data-en="Android status overridden">Status Android dipaksa</dt><dd id="overrideStatus">–</dd></div>
+    <div><dt data-en="Android thermal status">Status suhu Android</dt><dd id="severity">–</dd></div>
+    <div><dt data-en="Render threads">Thread render</dt><dd id="routing">–</dd></div>
+  </dl>
+  <p id="thermalNote" class="foot" hidden></p>
+  <h3 data-en="Display limits">Batas layar</h3>
+  <dl class="panel readings">
+    <div><dt data-en="Main target">Target utama</dt><dd id="primaryHz">–</dd></div>
+    <div><dt data-en="Active profile target">Target profil aktif</dt><dd id="requested">–</dd></div>
+    <div><dt data-en="Thermal limit">Batas karena suhu</dt><dd id="thermalHz">–</dd></div>
+    <div><dt data-en="HyperOS limit">Batas HyperOS</dt><dd id="miuiLimit">–</dd></div>
+    <div><dt>DisplayManager</dt><dd id="dmHz">–</dd></div>
+    <div><dt>SurfaceFlinger</dt><dd id="sfHz">–</dd></div>
+  </dl>
+  <p class="foot" data-en="Panel Hz and game FPS can differ. A dash means no value was reported.">Hz panel dan FPS game bisa berbeda. Tanda “–” berarti angkanya tidak tersedia.</p>
+  <h3><span data-en="CPU usage by core">Beban per inti</span></h3><div class="panel readings" id="cores"></div>
+  <h3><span data-en="Graphics and display">Grafis dan layar</span></h3>
+  <dl class="panel readings"><div><dt><span data-en="GPU usage · GED">Beban GPU · GED</span></dt><dd id="gpu">–</dd></div><div><dt><span data-en="GPU frequency">Frekuensi GPU</span></dt><dd id="gpuKHz">–</dd></div><div><dt><span data-en="Goodix touch mode">Mode sentuh Goodix</span></dt><dd id="touchHz">–</dd></div><div><dt><span data-en="Brightness">Kecerahan</span></dt><dd id="brightness">–</dd></div><div><dt><span data-en="Active display mode">Mode layar aktif</span></dt><dd id="display">–</dd></div></dl>
+  <h3><span data-en="Memory">Memori</span></h3>
+  <dl class="panel readings">
+    <div><dt><span data-en="RAM used / total">RAM terpakai / total</span></dt><dd id="ramDetail">–</dd></div>
+    <div><dt><span data-en="ZRAM used / active">ZRAM terpakai / aktif</span></dt><dd id="zram">–</dd></div>
+    <div><dt><span data-en="Physical RAM for ZRAM">RAM fisik untuk ZRAM</span></dt><dd id="phys">–</dd></div>
+    <div><dt><span data-en="ZRAM compression">Kompresi ZRAM</span></dt><dd id="compression">–</dd></div>
+    <div><dt data-en="PSI some · 10 s">PSI sebagian · 10 dtk</dt><dd id="psiSome">–</dd></div>
+    <div><dt data-en="PSI full · 10 s">PSI penuh · 10 dtk</dt><dd id="psiFull">–</dd></div>
+    <div><dt>RAM Guard</dt><dd id="pressure">–</dd></div>
+  </dl>
+  <h3><span data-en="Chip temperatures">Suhu prosesor dan grafis</span></h3>
+  <dl class="panel readings"><div><dt><span data-en="Processor">Prosesor</span></dt><dd id="cpuTemp">–</dd></div><div><dt>GPU</dt><dd id="gpuTemp">–</dd></div></dl>
+  <h3 id="batteryTitle" data-en="Battery">Baterai</h3>
+  <div class="panel battery" aria-labelledby="batteryTitle">
+    <dl class="batterySummary">
+      <div><dt data-en="Battery health · BMS">Kesehatan · BMS</dt><dd id="soh">–</dd></div>
+      <div><dt data-en="Battery power">Daya baterai</dt><dd id="watts">–</dd></div>
+    </dl>
+    <dl class="readings">
+    <div><dt data-en="Power source">Sumber daya</dt><dd id="chargeType">–</dd></div>
+    <div><dt data-en="Fast charge mode · BMS">Mode cas cepat · BMS</dt><dd id="fastCharge">–</dd></div>
+    <div><dt data-en="Input suspended">Masukan daya dijeda</dt><dd id="suspended">–</dd></div>
+    <div><dt data-en="System charge threshold">Ambang pengisian sistem</dt><dd id="endThreshold">–</dd></div>
+    <div><dt data-en="Charge reminder">Pengingat baterai</dt><dd id="alertStatus">–</dd></div>
+    <div><dt data-en="Full charge capacity">Kapasitas penuh</dt><dd id="full">–</dd></div>
+    <div><dt data-en="Design capacity">Kapasitas desain</dt><dd id="design">–</dd></div>
+    <div><dt><span data-en="Charging status">Pengisian daya</span></dt><dd id="charging">–</dd></div><div><dt><span data-en="Battery level">Sisa baterai</span></dt><dd id="capacity">–</dd></div>
+    <div><dt><span data-en="Battery current">Arus baterai</span></dt><dd id="current">–</dd></div>
+    <div><dt><span data-en="Voltage">Tegangan</span></dt><dd id="volts">–</dd></div>
+    <div><dt><span data-en="Battery cycles">Siklus baterai</span></dt><dd id="cycles">–</dd></div></dl>
+    <p data-en="Battery power is estimated from battery current and voltage. The BMS flag tells you the mode, not the power delivered by the charger.">Daya baterai dihitung dari arus dan tegangan baterai. Status BMS hanya menunjukkan mode pengisian. Daya keluaran pengisi daya bisa berbeda.</p>
+  </div>
+  <details class="panel"><summary><span data-en="All temperature sensors">Semua sensor suhu</span></summary><dl class="readings" id="zones"></dl></details>
+  <p class="foot"><span data-en="A dash means data is unavailable. Display frequency is the panel rate. Touch mode comes from the driver.">Tanda “–” berarti data belum tersedia. Layar menunjukkan frekuensi panel. Angka sentuhan mengikuti mode yang dilaporkan driver.</span></p>
+</section>
+<footer>KYRO · KernelSU · Alpha 11</footer>
+</main>
+<dialog aria-labelledby="title"><div class="sheet">
+  <h2 id="title"></h2><p id="hint"></p><div id="content"></div><p id="invalid" role="alert"></p>
+  <div class="pair"><button id="close">Batal</button><button id="confirm" class="primary">Terapkan</button></div>
+</div></dialog>
+<div role="status" id="message" hidden></div>
+</body>
+</html>

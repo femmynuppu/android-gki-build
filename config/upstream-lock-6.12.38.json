@@ -1,0 +1,73 @@
+{
+  "checked_at": "2026-12-20",
+  "anykernel3": {
+    "url": "https://github.com/osm0sis/AnyKernel3.git",
+    "ref": "master",
+    "commit": "41f04bdb4ee30a44e429c2c1131d5e8bb32b15f1",
+    "base_version": "20261026"
+  },
+  "nomount": {
+    "url": "https://github.com/maxsteeel/nomount.git",
+    "ref": "master",
+    "commit": "cd1cc931bafe07aafa42a5836fcaef0175a9d05a",
+    "version": "2.4.0"
+  },
+  "susfs": {
+    "url": "https://gitlab.com/simonpunk/susfs4ksu.git",
+    "ref": "gki-android16-6.12",
+    "commit": "89d77f3575e626ee6ad9f820de5b8ee24ca87951",
+    "version": "2.4.0",
+    "patch_sha256": "8fc3b6c3909f4d2aebbeceb59d2194eda066cf5dd0e9ac35c393c3828002cfc9"
+  },
+  "vpnhide": {
+    "url": "https://github.com/okhsunrog/vpnhide.git",
+    "ref": "main",
+    "commit": "be311d6d4a9d002f6663b31ed5a2f19a382f836f",
+    "version": "1.3.1"
+  },
+  "bbg": {
+    "url": "https://github.com/vc-teahouse/Baseband-guard.git",
+    "ref": "main",
+    "commit": "48d9fdea643bcb41d204541400e9d8656b97a54f"
+  },
+  "bakasu": {
+    "url": "https://github.com/Baka-SU/BakaSU.git",
+    "ref": "main",
+    "commit": "fa2d5e6d9b12ad1afea5e3c36463aca3ef6b42cd",
+    "setup_sha256": "a2aa30891ea57592abe0e4fb871205a7fdafb0548644d4666a4dd9d30bfce8a4"
+  },
+  "sukisu_patches": {
+    "url": "https://github.com/ShirkNeko/SukiSU_patch.git",
+    "commit": "4ee085a39e3c95e44c9cac7af040e83bf926e6fa",
+    "ref": "main"
+  },
+  "kernel_patches": {
+    "url": "https://github.com/WildKernels/kernel_patches.git",
+    "commit": "ea31ce95ddeaaab38862b07ba021cdb412e127e0",
+    "ref": "main",
+    "bbr3_sha256": "cbdfcb6f6c3573dc5e93644218ff425434b5b1d7cd764536ab6aa8eed5cefd62"
+  },
+  "action_build": {
+    "url": "https://github.com/Numbersf/Action-Build.git",
+    "commit": "6f59441b2fc82a4f50db19ffbf5aa3c25501da39",
+    "ref": "BakaSU"
+  },
+  "kernel": {
+    "url": "https://android.googlesource.com/kernel/common",
+    "ref": "android16-6.12-2025-09",
+    "commit": "b059e02d4f1b0c8858aa54810e778feb252d306b",
+    "version": "6.12.38"
+  },
+  "manifest": {
+    "url": "https://android.googlesource.com/kernel/manifest",
+    "ref": "common-android16-6.12-2025-09",
+    "commit": "7827b454a38d0d88bfa58c475f97779c960b8b44"
+  },
+  "bbr3": {
+    "url": "https://github.com/google/bbr.git",
+    "ref": "bbr-v3-2026-09-16-01",
+    "commit": "674859761ded9f32690c7bdaf22ef585531452ed",
+    "file": "net/ipv4/tcp_bbr3.c",
+    "sha256": "7a8b7e6df08f6815b78b7c03ce48af5829215ab6f7227dadfd980c4f7a4538a9"
+  }
+}

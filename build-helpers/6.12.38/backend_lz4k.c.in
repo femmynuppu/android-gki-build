@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/* Each codec uses its own translation unit because the vendor headers
+ * declare identically named enums. This target uses 4 KiB pages.
+ */
+#include <linux/kernel.h>
+#include <linux/vmalloc.h>
+#include <linux/mm.h>
+#include "zcomp.h"
+#include @HEADER@
+
+static int zcomp_@NAME@_setup(struct zcomp_params *params)
+{
+	return params->dict_sz || params->level != ZCOMP_PARAM_NO_LEVEL ? -EINVAL : 0;
+}
+
+static void zcomp_@NAME@_release(struct zcomp_params *params)
+{
+}
+
+static int zcomp_@NAME@_create(struct zcomp_params *params, struct zcomp_ctx *ctx)
+{
+	ctx->context = vzalloc(@SIZE@);
+	return ctx->context ? 0 : -ENOMEM;
+}
+
+static void zcomp_@NAME@_destroy(struct zcomp_ctx *ctx)
+{
+	vfree(ctx->context);
+	ctx->context = NULL;
+}
+
+static int zcomp_@NAME@_encode_page(struct zcomp_params *params, struct zcomp_ctx *ctx,
+		       struct zcomp_req *req)
+{
+	int n = @ENCODE@(ctx->context, req->src, req->dst,
+			 req->src_len, req->dst_len@LIMIT@);
+
+	if (n < 0 || n > req->dst_len)
+		return -EINVAL;
+	/* Zero means incompressible. Let zram store the original page. */
+	req->dst_len = n ? n : req->src_len;
+	return 0;
+}
+
+static int zcomp_@NAME@_decode_page(struct zcomp_params *params, struct zcomp_ctx *ctx,
+		       struct zcomp_req *req)
+{
+	int n = @DECODE@(req->src, req->dst, req->src_len, req->dst_len);
+
+	return n > 0 && n == req->dst_len ? 0 : -EINVAL;
+}
+
+const struct zcomp_ops backend_@NAME@ = {
+	.compress = zcomp_@NAME@_encode_page,
+	.decompress = zcomp_@NAME@_decode_page,
+	.create_ctx = zcomp_@NAME@_create,
+	.destroy_ctx = zcomp_@NAME@_destroy,
+	.setup_params = zcomp_@NAME@_setup,
+	.release_params = zcomp_@NAME@_release,
+	.name = "@NAME@",
+};

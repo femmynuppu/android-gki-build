@@ -1,0 +1,27 @@
+# Keep device evidence, vendor checkouts and the original module local.
+/ADB.md
+/Audit.md
+/Bukti.json
+/module/
+/references/
+/riset-termal/
+/v2/PEMASANGAN-*.md
+/v2/QA.md
+/v2/HASIL-UJI.md
+/v2/ANALISIS.md
+/v2/ALPHA2.md
+/v2/ALPHA7*.md
+/v2/ALPHA8.md
+/v2/ALPHA10.md
+/v2/CATATAN-SOURCE-ALPHA8.md
+/v2/BUILD-ALPHA8.md
+/v2/BUILD-ALPHA10.md
+/v2/release/*.sha256
+!/v2/release/KYRO-13T-v2.0.0-alpha.11.zip.sha256
+!/v2/release/KYRO-13T-v2.0.0-alpha.11-source.zip.sha256
+.env
+.env.*
+*.tar
+*.tar.gz
+*.db
+*.sqlite*
