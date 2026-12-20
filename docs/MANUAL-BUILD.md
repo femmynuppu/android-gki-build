@@ -1,13 +1,24 @@
 # Build an Android GKI kernel manually
 
-The [single-target workflow](../.github/workflows/manual-6.12.38.yml) builds **Android 16 · Linux 6.12.38 · KMI android16-5 · ARM64 · 4 KiB** on GitHub Actions. It uses the [locked source revisions](../config/upstream-lock-6.12.38.json) and the `2025-09` Android manifest branch. The branch date identifies a kernel source line. It does not establish a phone's current security patch level.
+The [preset workflow](../.github/workflows/manual-6.12.38.yml) defaults to **Android 16 · Linux 6.12.38 · KMI android16-5 · ARM64 · 4 KiB**. This target uses the [locked source revisions](../config/upstream-lock-6.12.38.json) and the `2025-09` Android manifest. The month identifies a kernel source branch. Check your phone separately for its security patch level.
 
 ## Run from GitHub
 
 1. Open **Actions** in a repository where you have workflow dispatch access. If you lack access here, fork this project and enable Actions in your own fork.
-2. Select [Build GKI 6.12.38 (Android 16, KMI Bypass)](https://github.com/femmynuppu/android-gki-build/actions/workflows/manual-6.12.38.yml). If you use a fork, select that workflow in your fork.
-3. Click **Run workflow**, select `main`, then confirm. This profile has no fields to fill in.
-4. Open the new run. After the job finishes, read **Summary** and look under **Artifacts**. The run produces one kernel and does not create a release, publish a tag or send a notification.
+2. Select [Build Android GKI](https://github.com/femmynuppu/android-gki-build/actions/workflows/manual-6.12.38.yml) and click **Run workflow**. Use the workflow in your fork if you made one.
+3. Select `main`, keep `android16-6.12.38` or choose a [different preset](../config/build-targets.json). The `all` option schedules five builds, two at a time.
+4. Select `plan` to check the target and source month without compiling. Select `build` for the kernel, then confirm.
+5. Open **Summary** and wait for **Check the downloads**. A fresh runner downloads the original ZIPs and compares their SHA-256 digests, the ARM64 Image, the configuration and the reports. Each successful target gets its own download links. The preset workflow keeps files in Actions and sends no notifications.
+
+The following commands preview every target locally, validate the five targets on GitHub, and start one Android 15 build. Run only the command you need.
+
+```sh
+python3 scripts/gki_plan.py --target all
+python3 scripts/build-manual.py --target all --plan --watch
+python3 scripts/build-manual.py --target android15-6.6.118 --download ./out
+```
+
+## What the Android 16 preset includes
 
 The [shared workflow](../.github/workflows/build.yml) receives BakaSU, SUSFS, NoMount, VPNHide, Baseband Guard and enhanced ZRAM enabled. BBRv3 is the default TCP algorithm and LZ4KD is the default ZRAM codec. The preset leaves Droidspaces, NTSync, Re-Kernel, KPM, ZeroMount, extra SELinux hooks, OnePlus 8E support and Ghostlock off. The [6.12.38 verifier](../build-helpers/6.12.38/verify.py) checks the release, source revisions, actual kernel configuration and Image hash.
 
@@ -64,7 +75,7 @@ A failed job reports the steps that failed and the evidence available up to that
 
 The [KMI compatibility profile](../build-helpers/6.12.38/boot/prepare-kmi.py) relaxes export restrictions. Its CRC exceptions are restricted to reference radio symbol and CRC pairs. The kernel still checks module layout. A module signature warning can appear with reference modules signed by a different key. Inspect **Limits and warnings** in the report before using a build.
 
-The [radio test](../build-helpers/6.12.38/boot/radio/init.go) loads the [pinned Google modules](../build-helpers/6.12.38/boot/radio-modules.json) in an isolated ARM64 guest. It checks simulated Wi-Fi interfaces plus Bluetooth and NFC sockets. The [feature test](../build-helpers/6.12.38/boot/init.go) checks security module registration, TCP traffic and ZRAM. No test modules are installed on your phone.
+The [radio test](../build-helpers/6.12.38/boot/radio/init.go) loads the [pinned Google modules](../build-helpers/6.12.38/boot/radio-modules.json) in an isolated ARM64 guest. It sends test frames in both directions between simulated Wi-Fi interfaces, registers and releases a virtual Bluetooth controller, and queries the NFC device list. An empty list is normal in QEMU. The [feature test](../build-helpers/6.12.38/boot/init.go) checks security module registration, TCP traffic and ZRAM.
 
 Real Wi-Fi association, Bluetooth pairing, NFC tag reads and vendor-specific modules require testing on the intended device. Confirm the ROM, KMI, page size and boot layout. Keep the original boot image and a recovery method. The 4 KiB profile is unsuitable for a 16 KiB target.
 
@@ -74,7 +85,7 @@ The [family selector](../.github/workflows/main.yml) defaults to Actions artifac
 
 The [data refresh](../.github/workflows/update-pages.yml) runs manually. This branch has no Pages frontend. Deployment requires a branch with the web project, configured Pages and an explicit deployment request.
 
-The standalone [Telegram notice](../.github/workflows/send_bot_notice.yml) requires the owner's manual dispatch and repository-specific chat credentials. Release notifications stay off unless a maintainer enables `ENABLE_TELEGRAM_NOTICES` and configures the relevant secrets. The single-target kernel workflow uses neither integration.
+The standalone [Telegram notice](../.github/workflows/send_bot_notice.yml) requires the owner's manual dispatch and repository-specific chat credentials. Release notifications stay off unless a maintainer enables `ENABLE_TELEGRAM_NOTICES` and configures the relevant secrets. The preset workflow uses neither integration.
 
 ## Check the helper without building
 

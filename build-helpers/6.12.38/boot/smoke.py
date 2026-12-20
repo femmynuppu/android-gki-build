@@ -79,11 +79,13 @@ def boot(image, log, modules=None):
         problem = re.search(r"GKI-RADIO FAIL|exports protected symbol|Unknown symbol|"
                             r"disagrees about version|version magic .* should be", text, re.I)
         markers = ["GKI-RADIO FINISH success=true", "SOCKET 31 OK", "SOCKET 39 OK",
-                   "WIFI wlan0 up/down OK", "WIFI wlan1 up/down OK"]
+                   "WIFI wlan0 up/down OK", "WIFI wlan1 up/down OK",
+                   "GKI-RADIO TEST HCI OK", "GKI-RADIO TEST NFC OK", "GKI-RADIO TEST WIFI OK",
+                   "WIFI wlan0 -> wlan1 3 x 608 bytes verified", "WIFI wlan1 -> wlan0 3 x 608 bytes verified"]
         if result or bad or problem or loaded != expected or any(m not in text for m in markers):
             raise SystemExit(f"radio test failed: {len(loaded)}/{len(expected)} loaded, "
                              f"QEMU exit {result}, diagnostic {bad or problem}")
-        print(f"PASS: {len(loaded)} reference modules, simulated WLAN, Bluetooth and NFC sockets")
+        print(f"PASS: {len(loaded)} modules, two-way virtual Wi-Fi, virtual Bluetooth controller and NFC query")
         return
     if result or bad or "GKI-CHECK FINISH success=true" not in text:
         raise SystemExit(f"boot verification failed, QEMU exit {result}, diagnostic {bad}")

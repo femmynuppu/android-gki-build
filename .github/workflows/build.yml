@@ -104,7 +104,7 @@ on:
 
 jobs:
   build-kernel:
-    name: "${{ inputs.kernel_version }}.${{ inputs.sub_level }}-${{ inputs.android_version }}-${{ inputs.os_patch_level }}-${{ inputs.ksu_variant }}"
+    name: "Build ARM64 · ${{ inputs.kernel_version }}.${{ inputs.sub_level }} · ${{ inputs.os_patch_level }} · ${{ inputs.ksu_variant }}"
     runs-on: ubuntu-latest
     timeout-minutes: 100
 
@@ -115,10 +115,11 @@ jobs:
       GKI_61238: ${{ inputs.android_version == 'android16' && inputs.kernel_version == '6.12' && inputs.sub_level == '38' && inputs.os_patch_level == '2025-09' }}
       CCACHE_NOHASHDIR: "true"
       CCACHE_HARDLINK: "true"
+      ATTEMPT_SUFFIX: ${{ github.workflow == 'Build Android GKI' && github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
 
     steps:
       # ==================== Build Configuration Summary ====================
-      - name: Build Configuration Summary
+      - name: Check Android version, Linux release and build options
         id: configuration
         env:
           REQUEST: ${{ toJSON(inputs) }}
@@ -137,6 +138,12 @@ jobs:
           for key, pattern in patterns.items():
               if not re.fullmatch(pattern, inputs.get(key, "")):
                   raise SystemExit(f"Invalid build field {key}")
+          families = {"android12": "5.10", "android13": "5.15", "android14": "6.1",
+                      "android15": "6.6", "android16": "6.12"}
+          if families.get(inputs["android_version"]) != inputs["kernel_version"]:
+              raise SystemExit("Choose a supported Android and Linux pair in Build Android GKI.")
+          if (inputs["sub_level"] == "X") != (inputs["os_patch_level"] == "lts"):
+              raise SystemExit("Select X and lts together, or enter a numeric sublevel and a source month.")
           if any(c in inputs.get("build_time", "") for c in "\r\n"):
               raise SystemExit("Expected a single build timestamp")
           print(json.dumps(inputs, indent=2))
@@ -145,7 +152,7 @@ jobs:
       # ==================== Clean Disk Space ====================
       - name: Clean Disk Space
         id: disk_space
-        uses: endersonmenezes/free-disk-space@v3
+        uses: endersonmenezes/free-disk-space@4516616667e257a13e9a7738695253958f4bb4c6 # v4
         with:
           remove_android: true
           remove_dotnet: true
@@ -156,13 +163,14 @@ jobs:
           remove_packages_one_command: true
           remove_folders: "/usr/share/swift /usr/share/miniconda /usr/share/az* /usr/local/lib/node_modules /usr/local/share/chromium /usr/local/share/powershell /usr/local/julia /usr/local/aws-cli /usr/local/aws-sam-cli /usr/share/gradle"
           rm_cmd: "rmz"
-          rmz_version: "3.1.1"
+          rmz_version: "3.2.1"
+          strict: true
           testing: false
 
       # ==================== Checkout Repository ====================
       - name: Checkout Repository
         id: checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -241,23 +249,23 @@ jobs:
       # ==================== Restore ccache Cache ====================
       - name: Restore ccache Cache
         id: cache_restore
-        uses: actions/cache@v5
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/.ccache
-          key: ${{ inputs.android_version }}-${{ inputs.kernel_version }}-${{ inputs.sub_level }}-ccache-${{ github.sha }}
+          key: ccache-${{ runner.os }}-${{ runner.arch }}-${{ env.CONFIG }}-${{ inputs.os_patch_level }}-${{ hashFiles('config/upstream-lock.json', 'build-helpers/**', '.github/workflows/build.yml') }}
           restore-keys: |
-            ${{ inputs.android_version }}-${{ inputs.kernel_version }}-${{ inputs.sub_level }}-ccache-
+            ccache-${{ runner.os }}-${{ runner.arch }}-${{ env.CONFIG }}-${{ inputs.os_patch_level }}-
 
       # ==================== Cache Toolchain ====================
       - name: Cache Toolchain
         if: env.GKI_61238 != 'true'
         id: cache-toolchain
-        uses: actions/cache@v5
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             kernel-build-tools
             mkbootimg
-          key: toolchain-${{ runner.os }}-v1
+          key: toolchain-${{ runner.os }}-${{ runner.arch }}-main-kernel-build-2024
 
       # ==================== Download Toolchain ====================
       - name: Download Toolchain
@@ -1748,7 +1756,7 @@ jobs:
       # ==================== Compile Kernel ====================
       - name: Compile Kernel
         id: compile
-        uses: nick-fields/retry@v4
+        uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
         with:
           timeout_minutes: 65
           max_attempts: 3
@@ -1880,9 +1888,9 @@ jobs:
       - name: Upload Verified Build Configuration
         id: evidence
         if: inputs.kernel_version == '5.10' || inputs.kernel_version == '5.15' || env.GKI_61238 == 'true'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ inputs.ksu_variant }}_kernel-${{ env.CONFIG }}${{ env.KMI_SUFFIX }}-BuildEvidence
+          name: ${{ inputs.ksu_variant }}_kernel-${{ env.CONFIG }}${{ env.KMI_SUFFIX }}${{ env.ATTEMPT_SUFFIX }}-BuildEvidence
           path: build-evidence/
           if-no-files-found: error
 
@@ -1955,9 +1963,9 @@ jobs:
       # AnyKernel3 flashable tree, so it flashes without an extra extract.
       - name: Upload Kernel Artifacts
         id: installer
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ inputs.ksu_variant }}_kernel-${{ env.CONFIG }}${{ env.KMI_SUFFIX }}-AnyKernel3
+          name: ${{ inputs.ksu_variant }}_kernel-${{ env.CONFIG }}${{ env.KMI_SUFFIX }}${{ env.ATTEMPT_SUFFIX }}-AnyKernel3
           path: ${{ env.ANYKERNEL3 }}/
           if-no-files-found: error
           compression-level: 0
@@ -1966,9 +1974,9 @@ jobs:
       - name: Upload Patch Rejects
         id: rejects
         if: always() && env.REJ_COUNT > 0
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ inputs.ksu_variant }}_kernel-${{ env.CONFIG }}-Rejects
+          name: ${{ inputs.ksu_variant }}_kernel-${{ env.CONFIG }}${{ env.ATTEMPT_SUFFIX }}-Rejects
           path: patch-rejects/
           if-no-files-found: ignore
           compression-level: 9
@@ -1991,7 +1999,7 @@ jobs:
       - name: Upload Markdown and JSON specifications
         id: report_archive
         if: always() && steps.specifications.outcome == 'success'
-        uses: actions/upload-artifact@v6
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: Specifications-${{ inputs.android_version }}-${{ inputs.kernel_version }}.${{ inputs.sub_level }}-${{ inputs.os_patch_level }}${{ env.KMI_SUFFIX }}-attempt-${{ github.run_attempt }}
           path: build-specifications/

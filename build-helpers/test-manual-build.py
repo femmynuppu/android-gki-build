@@ -38,6 +38,12 @@ class DispatchTests(unittest.TestCase):
         with patch.object(cli, "run", side_effect=AssertionError), patch("sys.stdout", new_callable=io.StringIO) as log:
             self.assertEqual(cli.main(["--repo", "friend/GKI", "--dry-run"]), 0)
             self.assertIn("manual-6.12.38.yml --repo friend/GKI --ref main", log.getvalue())
+            self.assertIn("target=android16-6.12.38 -f mode=build", log.getvalue())
+
+    def test_preview_is_explicit(self):
+        with patch.object(cli, "run", side_effect=AssertionError), patch("sys.stdout", new_callable=io.StringIO) as log:
+            self.assertEqual(cli.main(["--repo", "friend/GKI", "--dry-run", "--target", "all", "--plan"]), 0)
+            self.assertIn("-f target=all -f mode=plan", log.getvalue())
 
     def test_custom_booleans(self):
         with tempfile.TemporaryDirectory() as tmp:

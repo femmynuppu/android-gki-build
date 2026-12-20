@@ -43,11 +43,13 @@ def inputs(path):
     return json.dumps({key: str(v).lower() if isinstance(v, bool) else str(v) for key, v in obj.items()})
 
 
-def dispatch(repo, ref, payload, dry_run):
+def dispatch(repo, ref, payload, dry_run, target=None, plan=False):
     workflow = CUSTOM if payload else PROFILE
     cmd = ["gh", "workflow", "run", workflow, "--repo", repo, "--ref", ref]
     if payload:
         cmd.append("--json")
+    if not payload:
+        cmd.extend(["-f", f"target={target or 'android16-6.12.38'}", "-f", "mode=plan" if plan else "mode=build"])
     if dry_run:
         print(shlex.join(cmd))
         if payload:
@@ -115,11 +117,19 @@ def main(argv=None):
     parser.add_argument("--repo", metavar="OWNER/REPO", help="GitHub repository, defaults to this clone's origin")
     parser.add_argument("--ref", default="main", help="branch or tag for dispatch (default main)")
     parser.add_argument("--inputs", type=Path, metavar="FILE", help="use kernel-custom.yml with this JSON file")
+    options = json.loads(Path(__file__).resolve().parents[1].joinpath("config/build-targets.json").read_text())
+    parser.add_argument("--target", choices=[row["target"] for row in options] + ["all"],
+                        help="choose one preset or all five (default android16-6.12.38)")
+    parser.add_argument("--plan", action="store_true", help="run the remote input checks without compiling")
     parser.add_argument("--watch", action="store_true", help="wait for this exact run and return its exit status")
     parser.add_argument("--download", type=Path, metavar="DIR", help="wait and save verified ZIPs under DIR/run-ID")
     parser.add_argument("--run-id", type=int, help="resume a run without starting another build")
     parser.add_argument("--dry-run", action="store_true", help="show dispatch command without contacting GitHub")
     args = parser.parse_args(argv)
+    if (args.target or args.plan) and (args.inputs or args.run_id is not None):
+        parser.error("--target and --plan are for new preset runs only.")
+    if args.plan and args.download:
+        parser.error("A plan has no ZIPs to download. Use --watch to follow the check.")
     repo = args.repo or origin()
     if not re.fullmatch(REPOSITORY, repo, re.ASCII) or any(s.startswith(("-", ".")) for s in repo.split("/")):
         parser.error("Run in a GitHub clone or specify --repo OWNER/REPO, usually your fork.")
@@ -128,7 +138,7 @@ def main(argv=None):
     if not args.ref.strip() or args.ref.startswith("-"):
         parser.error("Expected a branch or tag for --ref.")
     payload = inputs(args.inputs) if args.inputs else None
-    run_id = args.run_id or dispatch(repo, args.ref, payload, args.dry_run)
+    run_id = args.run_id or dispatch(repo, args.ref, payload, args.dry_run, args.target, args.plan)
     if args.dry_run:
         return 0
     if run_id is None:

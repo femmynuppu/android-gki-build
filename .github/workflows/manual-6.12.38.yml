@@ -1,36 +1,84 @@
-name: Build GKI 6.12.38 (Android 16, KMI Bypass)
-run-name: GKI 6.12.38 · Android 16 · ARM64 4 KiB · KMI Bypass · ${{ github.ref_name }}
+# Keep the original URL so existing bookmarks and script calls still work.
+name: Build Android GKI
+run-name: GKI · ${{ inputs.target }} · ${{ inputs.mode }} · ${{ github.ref_name }}
 
 on:
   workflow_dispatch:
+    inputs:
+      target:
+        description: "Android and Linux version. Select all for five separate builds."
+        type: choice
+        required: true
+        default: android16-6.12.38
+        options:
+          - android16-6.12.38
+          - android15-6.6.118
+          - android14-6.1.157
+          - android13-5.15.194
+          - android12-5.10.246
+          - all
+      mode:
+        description: "Build and verify the ZIPs, or choose plan to check the inputs only."
+        type: choice
+        required: true
+        default: build
+        options:
+          - build
+          - plan
 
 permissions:
   contents: read
 
 jobs:
+  plan:
+    name: Validate targets and source revisions
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.select.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Resolve the build matrix
+        id: select
+        env:
+          TARGET: ${{ inputs.target }}
+          MODE: ${{ inputs.mode }}
+        run: python3 -B scripts/gki_plan.py --target "$TARGET" --mode "$MODE"
+
   build:
-    name: Full 6.12.38 profile
+    name: ${{ matrix.target }} · ${{ matrix.profile }}
+    needs: plan
+    if: inputs.mode == 'build'
+    strategy:
+      fail-fast: false
+      max-parallel: 2
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     uses: ./.github/workflows/build.yml
     with:
-      android_version: android16
-      kernel_version: "6.12"
-      sub_level: "38"
-      os_patch_level: "2025-09"
-      revision: ""
+      android_version: ${{ matrix.android }}
+      kernel_version: ${{ matrix.family }}
+      sub_level: ${{ matrix.sub }}
+      os_patch_level: ${{ matrix.patch }}
+      revision: ${{ matrix.revision }}
       ksu_variant: BakaSU
       ksu_branch: ""
       version: ""
       build_time: "N"
-      use_zram: true
-      use_bbg: true
-      use_rekernel: false
-      use_kpm: disabled
+      use_zram: ${{ matrix.full }}
+      use_bbg: ${{ matrix.full }}
       enable_susfs: true
-      supp_op: false
-      droidspaces: "off"
-      droidspaces_ntsync: false
-      add_zeromount: false
-      add_selinux_evasion: false
-      add_nomount: true
-      add_vpnhide: true
-      add_ghostlock: false
+      add_nomount: ${{ matrix.full }}
+      add_vpnhide: ${{ matrix.full }}
+
+  verify:
+    name: Check the downloads
+    needs: [plan, build]
+    if: ${{ !cancelled() && needs.plan.result == 'success' && inputs.mode == 'build' }}
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/verify-packages.yml
+    with:
+      target: ${{ inputs.target }}

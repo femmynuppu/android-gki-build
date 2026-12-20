@@ -1,0 +1,7 @@
+[
+  {"target":"android16-6.12.38","patch":"2025-09","revision":"","profile":"KMI Bypass"},
+  {"target":"android15-6.6.118","patch":"2026-01","revision":"","profile":"Standard"},
+  {"target":"android14-6.1.157","patch":"2025-12","revision":"","profile":"Standard"},
+  {"target":"android13-5.15.194","patch":"2025-12","revision":"","profile":"Standard"},
+  {"target":"android12-5.10.246","patch":"2025-12","revision":"r1","profile":"Standard"}
+]

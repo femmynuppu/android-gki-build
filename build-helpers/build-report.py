@@ -283,7 +283,7 @@ def collect(workspace, env, steps, inputs, output):
         "raw_reject_files": env.get("REJ_COUNT"),
         "radio_reference": reference.get("release"), "radio_expected": len(reference.get("modules", [])) or None,
         "radio_loaded": loaded, "radio_result": lookup(radio, r"^GKI-RADIO FINISH success=(\w+)"),
-        "radio_probes": re.findall(r"^GKI-RADIO ((?:SOCKET|WIFI) .+)$", radio, re.M),
+        "radio_probes": re.findall(r"^GKI-RADIO ((?:SOCKET|WIFI|BLUETOOTH|NFC|TEST) .+)$", radio, re.M),
         "feature_result": lookup(boot, r"^GKI-CHECK FINISH success=(\w+)"),
         "lsms": lookup(boot, r"^GKI-CHECK LSMs (.+)$"), "tcp": lookup(boot, r"^GKI-CHECK TCP available (.+)$"),
         "loopback": lookup(boot, r"^GKI-CHECK TCP loopback (.+)$"),
