@@ -8,7 +8,9 @@ The [source import](https://github.com/femmynuppu/GKI_KernelSU_SUSFS/tree/3c256c
 
 The [shared workflow](../.github/workflows/build.yml) fetches the Android kernel at build time. The [6.12.38 lock](../config/upstream-lock-6.12.38.json) names the sources for that profile. Other targets use the [shared lock](../config/upstream-lock.json) and [per-branch SUSFS pins](../config/config). Use the manifest and build report from a specific run to identify the revisions it actually used.
 
-The custom workflow builds on the work of [ReSukiSU-GKI](https://github.com/ReSukiSU-GKI/GKI_KernelSU_SUSFS), [coolzyd9107](https://github.com/coolzyd9107) and [zzh20188](https://github.com/zzh20188). It uses [BakaSU](https://github.com/Baka-SU/BakaSU), [KernelSU](https://github.com/tiann/KernelSU), [SUSFS](https://gitlab.com/simonpunk/susfs4ksu), [NoMount](https://github.com/maxsteeel/nomount), [VPNHide](https://github.com/okhsunrog/vpnhide), [Baseband Guard](https://github.com/vc-teahouse/Baseband-guard) and [AnyKernel3](https://github.com/osm0sis/AnyKernel3). The 6.12.38 profile also uses [Google BBR](https://github.com/google/bbr) and [WildKernels patches](https://github.com/WildKernels/kernel_patches).
+The [imported workflow history](https://github.com/femmynuppu/android-gki-build/commits/3c256cebf3a7d098c4fba1c47ddd65cedf03b624/) includes work from ReSukiSU-GKI, [coolzyd9107](https://github.com/coolzyd9107) and [zzh20188](https://github.com/zzh20188).
+
+The custom build uses [BakaSU](https://github.com/Baka-SU/BakaSU), [KernelSU](https://github.com/tiann/KernelSU), [SUSFS](https://gitlab.com/simonpunk/susfs4ksu), [NoMount](https://github.com/maxsteeel/nomount), [VPNHide](https://github.com/okhsunrog/vpnhide), [Baseband Guard](https://github.com/vc-teahouse/Baseband-guard) and [AnyKernel3](https://github.com/osm0sis/AnyKernel3). The 6.12.38 profile also uses [Google BBR](https://github.com/google/bbr) and [WildKernels patches](https://github.com/WildKernels/kernel_patches).
 
 ## License files
 
