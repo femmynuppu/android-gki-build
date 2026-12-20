@@ -5,8 +5,8 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
+  actions: read
 
 on:
   workflow_dispatch:
@@ -175,7 +175,6 @@ jobs:
             os_patch_level: "lts"
             revision: "r1"
     uses: ./.github/workflows/build.yml
-    secrets: inherit
     with:
       android_version: "android12"
       kernel_version: "5.10"
@@ -198,4 +197,3 @@ jobs:
   get-ksu-manager:
     if: ${{ !inputs.called_from_main }}
     uses: ./.github/workflows/get-manager.yml
-    secrets: inherit

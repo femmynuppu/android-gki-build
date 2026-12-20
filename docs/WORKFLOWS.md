@@ -26,6 +26,7 @@ This project builds complete ARM64 images. Its selector pairs each Android famil
 
 - [Offline tests](../.github/workflows/checks.yml) check plans, ZIP validation and reports when build tooling changes. They need no device.
 - [Family workflows](../KERNEL-BUILD-OVERVIEW.md#build-targets) cover additional source months. The [multi-family workflow](../.github/workflows/main.yml) handles optional releases.
+- [Companion files](../.github/workflows/get-manager.yml) come from successful default-branch pushes in the upstream projects. One job selects the ARM64 phone APK from `Manager-release`. Another checks the SUSFS module ID. Each records the exact upstream run, source commit and digests. These files have separate version numbers from the kernel. The five-preset workflow keeps them separate.
 - The [stock AOSP builder](STOCK-GKI.md) runs on a Linux host. It has a separate target manifest and verification path.
 - [GitHub Pages](../.github/workflows/pages.yml) serves the [project page](https://femmynuppu.github.io/android-gki-build/). It lists recent manual builds from the public Actions API. Previews never replace a working download. Refresh checks GitHub again. Links disappear when GitHub expires the package.
 

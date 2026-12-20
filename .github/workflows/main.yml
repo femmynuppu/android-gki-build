@@ -20,8 +20,8 @@ concurrency:
   cancel-in-progress: true
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
+  actions: read
 
 on:
   workflow_dispatch:
@@ -130,13 +130,11 @@ jobs:
   # 下载最新的 KernelSU 管理器 APK 和 SUSFS 模块
   get-manager:
     uses: ./.github/workflows/get-manager.yml
-    secrets: inherit
 
   # ==================== Android 12 - 5.10 构建 ====================
   build-a12-5-10:
     if: inputs.build_a12_5_10 || inputs.build_all
     uses: ./.github/workflows/kernel-a12-5-10.yml
-    secrets: inherit
     with:
       kernelsu_branch: ${{ inputs.kernelsu_branch }}
       version: ${{ inputs.version }}
@@ -153,7 +151,6 @@ jobs:
   build-a13-5-15:
     if: inputs.build_a13_5_15 || inputs.build_all
     uses: ./.github/workflows/kernel-a13-5-15.yml
-    secrets: inherit
     with:
       kernelsu_branch: ${{ inputs.kernelsu_branch }}
       version: ${{ inputs.version }}
@@ -170,7 +167,6 @@ jobs:
   build-a14-6-1:
     if: inputs.build_a14_6_1 || inputs.build_all
     uses: ./.github/workflows/kernel-a14-6-1.yml
-    secrets: inherit
     with:
       kernelsu_branch: ${{ inputs.kernelsu_branch }}
       version: ${{ inputs.version }}
@@ -187,7 +183,6 @@ jobs:
   build-a15-6-6:
     if: inputs.build_a15_6_6 || inputs.build_all
     uses: ./.github/workflows/kernel-a15-6-6.yml
-    secrets: inherit
     with:
       kernelsu_branch: ${{ inputs.kernelsu_branch }}
       version: ${{ inputs.version }}
@@ -204,7 +199,6 @@ jobs:
   build-a16-6-12:
     if: inputs.build_a16_6_12 || inputs.build_all
     uses: ./.github/workflows/kernel-a16-6-12.yml
-    secrets: inherit
     with:
       kernelsu_branch: ${{ inputs.kernelsu_branch }}
       version: ${{ inputs.version }}
@@ -229,13 +223,13 @@ jobs:
       - build-a15-6-6
       - build-a16-6-12
     steps:
-      - name: 下载冲突文件
-        uses: actions/download-artifact@v8
+      - name: Download per-target patch rejects
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           path: ./downloaded-artifacts
           pattern: '*-Rejects'
 
-      - name: 处理冲突文件
+      - name: Group patch rejects by kernel
         run: |
           mkdir -p aio-rejects
           for dir in ./downloaded-artifacts/*-Rejects; do
@@ -249,8 +243,8 @@ jobs:
             cd aio-rejects && zip -r -q -9 ../AIO-REJ.zip . && cd ..
           fi
 
-      - name: 上传汇总冲突文件
-        uses: actions/upload-artifact@v6
+      - name: Upload grouped patch rejects
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: AIO-REJ
           path: AIO-REJ.zip

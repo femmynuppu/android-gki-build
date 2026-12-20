@@ -81,6 +81,8 @@ Real Wi-Fi association, Bluetooth pairing, NFC tag reads and vendor-specific mod
 
 ## Maintainer workflows
 
+Use [Check BakaSU and SUSFS companion files](https://github.com/femmynuppu/android-gki-build/actions/workflows/get-manager.yml) to download the optional ARM64 phone manager and SUSFS module without compiling another kernel. Each job checks the upstream ZIP hash and files. The run summary identifies the upstream source. The module ZIP is inside its download archive. The package check does not test compatibility with your installed kernel.
+
 The [family selector](../.github/workflows/main.yml) defaults to Actions artifacts. Clear **Build every kernel family** before selecting individual families. Only an explicit release selection on this repository's `main` can publish a release. The release job verifies ZIP digests and uploads the archives to a draft before publication.
 
 The [project page](https://femmynuppu.github.io/android-gki-build/) reads the [same target list](../config/build-targets.json) as the preset workflow. A [dedicated Pages job](../.github/workflows/pages.yml) deploys the site from `main`. The separate [source date refresh](../.github/workflows/update-pages.yml) runs manually.

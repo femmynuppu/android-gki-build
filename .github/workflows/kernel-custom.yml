@@ -6,8 +6,8 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 permissions:
-  contents: write
-  actions: write
+  contents: read
+  actions: read
 
 on:
   workflow_dispatch:
@@ -167,4 +167,3 @@ jobs:
     # This helper labels unrelated Manager builds. Only attach verified kernel outputs to this target.
     if: ${{ !(inputs.android_version == 'android16' && inputs.kernel_version == '6.12' && inputs.sub_level == '38' && inputs.os_patch_level == '2025-09') }}
     uses: ./.github/workflows/get-manager.yml
-    secrets: inherit
