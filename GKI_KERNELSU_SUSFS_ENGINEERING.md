@@ -1,9 +1,8 @@
-# GKI_KernelSU_SUSFS — Deep Engineering Analysis
+# Historical engineering notes for GKI_KernelSU_SUSFS
 
-> Two repos, one codebase: femmynuppu/GKI_KernelSU_SUSFS and ReSukiSU-GKI/GKI_KernelSU_SUSFS
-> Role: **Automated GKI kernel builder** — compiles GKI kernels with ReSukiSU + SUSFS
-> 1470-line reusable build workflow, 11 workflow files, multi-sublevel patch compat engine
-> Both repos are identical copies (ReSukiSU-GKI is the org fork)
+These notes describe an earlier version of the imported workflows. See
+[source history](docs/provenance.md) and [current build targets](KERNEL-BUILD-OVERVIEW.md)
+for the Android GKI Build repository.
 
 ---
 
@@ -12,13 +11,11 @@
 ```
 zzh20188/GKI_KernelSU_SUSFS          ← Original (multi-KSU variant)
   └── coolzyd9107/GKI_KernelSU_SUSFS  ← Fork (ReSukiSU-only after c17aae5)
-        └── femmynuppu/GKI_KernelSU_SUSFS        ← This fork
-        └── ReSukiSU-GKI/GKI_KernelSU_SUSFS      ← Org fork (identical)
+        ├── femmynuppu/GKI_KernelSU_SUSFS        (import source)
+        └── ReSukiSU-GKI/GKI_KernelSU_SUSFS      (upstream project)
 ```
 
-Both femmynuppu and ReSukiSU-GKI repos are byte-for-byte identical (same README, same workflows, same data files). The ReSukiSU-GKI org is the "official" distribution channel.
-
-Status: **Archived during 2026 Gaokao** (Chinese college entrance exam, June 2026). Author (coolzyd9107) is taking the exam.
+The current project retains the earlier Git history and adds a separate stock AOSP builder.
 
 ---
 

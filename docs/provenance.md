@@ -1,27 +1,19 @@
-# Project scope and provenance
+# Source history and licenses
 
-Android GKI Build is a standalone project. It carries forward the idea of
-documenting build targets in English and Indonesian, but its implementation
-is independently written. The earlier fork remains a separate repository.
-Its history, custom patches, packaging pipeline, private build notes and
-release binaries are not part of this project.
+The [original stock builder](https://github.com/femmynuppu/android-gki-build/tree/d5d0d3186688552f6548f52701a427acdc69ed74) introduced [gki.py](../gki.py), its [offline tests](../tests/test_gki.py) and the [stock plan workflow](../.github/workflows/gki.yml). The [stock guide](STOCK-GKI.md) documents that path. It uses public [AOSP manifests](https://android.googlesource.com/kernel/manifest/) and records resolved revisions in `resolved.xml`.
 
-The target matrix points directly to Android's public
-[kernel manifests](https://android.googlesource.com/kernel/manifest/) and
-follows the [AOSP kernel build guide](https://source.android.com/docs/setup/build/building-kernels).
-Source is checked out at build time and is not vendored. The Git revisions
-resolved for an individual build are recorded in `resolved.xml`. A pinned
-manifest commit does not freeze the component refs it names.
+The [source import](https://github.com/femmynuppu/GKI_KernelSU_SUSFS/tree/3c256cebf3a7d098c4fba1c47ddd65cedf03b624) brought in the customized kernel workflows, patches, tests, documentation and KYRO files. Git retains both histories. The additional branches keep their original revisions, so historical documents can still name the earlier repository.
 
-AOSP checkout files and any resulting artifacts retain their respective
-upstream licenses and notices. The earlier repository's license and
-notices remain with its original material; no source files from that
-repository were imported here. No license for this project's original
-files is asserted by this provenance note.
+## Build inputs
+
+The [shared workflow](../.github/workflows/build.yml) fetches the Android kernel at build time. The [6.12.38 lock](../config/upstream-lock-6.12.38.json) names the sources for that profile. Other targets use the [shared lock](../config/upstream-lock.json) and [per-branch SUSFS pins](../config/config). Use the manifest and build report from a specific run to identify the revisions it actually used.
+
+The custom workflow builds on the work of [ReSukiSU-GKI](https://github.com/ReSukiSU-GKI/GKI_KernelSU_SUSFS), [coolzyd9107](https://github.com/coolzyd9107) and [zzh20188](https://github.com/zzh20188). It uses [BakaSU](https://github.com/Baka-SU/BakaSU), [KernelSU](https://github.com/tiann/KernelSU), [SUSFS](https://gitlab.com/simonpunk/susfs4ksu), [NoMount](https://github.com/maxsteeel/nomount), [VPNHide](https://github.com/okhsunrog/vpnhide), [Baseband Guard](https://github.com/vc-teahouse/Baseband-guard) and [AnyKernel3](https://github.com/osm0sis/AnyKernel3). The 6.12.38 profile also uses [Google BBR](https://github.com/google/bbr) and [WildKernels patches](https://github.com/WildKernels/kernel_patches).
+
+## License files
+
+The import retains the [GNU GPL version 2 text](../LICENSE) at the repository root and the [GNU GPL version 3 text for the vendored NoMount files](../src/nomount/LICENSE). Refer to each component's notices and license, including those in downloaded AOSP projects. This note does not assign a new license to the original stock builder.
 
 ## Asal sumber
 
-Repo ini berdiri sendiri. Matriks build merujuk langsung ke manifest publik
-AOSP. Workflow dan skrip ditulis ulang untuk build GKI standar. Kode,
-patch, riwayat, dan rilis biner dari repo lama tidak dipindahkan. Lisensi
-setiap komponen AOSP tetap berlaku.
+Repo ini menyatukan riwayat alat build AOSP standar dengan riwayat workflow kernel kustom. Gunakan [panduan stock](STOCK-GKI.md#apa-yang-dibangun) untuk build lokal dan [panduan workflow](MANUAL-BUILD.md) untuk paket AnyKernel3. Periksa revisi dan lisensi masing-masing komponen sebelum mendistribusikan hasil build.

@@ -1,14 +1,15 @@
-# Android GKI Build
+# Build a stock Android GKI on Linux
 
-![Stock GKI flow: AOSP source, Linux cross-build, and verified output bundle](assets/stock-build-flow.svg)
+![Stock GKI build from AOSP checkout to the local output bundle](../assets/stock-build-flow.svg)
 
 [English](#what-this-builds) · [Bahasa Indonesia](#apa-yang-dibangun)
 
 ## What this builds
 
-One command builds a stock ARM64 Generic Kernel Image from Android's public
-kernel sources. The output pairs the kernel with the exact Git revisions
-used for that run. When two images differ, compare the manifests first.
+Run [gki.py](../gki.py) on Linux to build a stock ARM64 Generic Kernel Image
+from Android's public kernel sources. When two images differ, compare the
+resolved manifests first. For a BakaSU and SUSFS installer, use the
+[GitHub Actions guide](MANUAL-BUILD.md).
 
 | Android | Kernel | Architecture | AOSP manifest | Tool |
 | --- | --- | --- | --- | --- |
@@ -18,14 +19,13 @@ used for that run. When two images differ, compare the manifests first.
 | 15 | 6.6 | ARM64 | [common-android15-6.6](https://android.googlesource.com/kernel/manifest/+/1863b57ae47bf254a3a08d21ba6c8c2ac13ff239/default.xml) | Kleaf |
 | 16 | 6.12 | ARM64 | [common-android16-6.12](https://android.googlesource.com/kernel/manifest/+/1e6983be370c1baf010f37ca80f93abb419ebc39/default.xml) | Kleaf (default) |
 
-These are configured source/build targets, not certified device profiles.
-The initial tests use fixtures. Full kernel builds and device boot have not
-been verified. The result is a raw kernel image, not a signed release, boot
-image or installer.
+These targets select source trees. The stock tests use fixtures and cannot
+establish device compatibility. The build produces a raw kernel Image.
+Packaging a boot image requires a separate step.
 
 ### Preview without downloading any source
 
-From the project root with Python 3.10 or newer:
+Run these commands from the project root with Python 3.10 or later.
 
 ```sh
 python3 -B gki.py plan --target android16-6.12
@@ -59,23 +59,22 @@ It never reuses an existing output bundle. Each run downloads a fresh checkout.
 
 ### Validate on GitHub Actions
 
-The [manual workflow](.github/workflows/gki.yml) on `main` checks fixtures and
+The [stock plan workflow](../.github/workflows/gki.yml) on `main` checks fixtures and
 prints the five plans on a standard hosted runner, with a five-minute limit.
 It does not sync, compile or publish artifacts. It stays off unless a maintainer
 sets the repository variable `ENABLE_PLAN_CI` to `true` and confirms a manual
 run. No push, schedule or pull request triggers it, and it needs no runner
-registration or stored secret. Full builds are local only: GitHub's
-[standard public Linux runner](https://docs.github.com/en/actions/reference/runners/github-hosted-runners#standard-github-hosted-runners-for-public-repositories)
-lists 14 GB of SSD storage, below this project's 80 GiB free-space guardrail.
+registration or stored secret. Run the full stock build on a Linux host
+with enough free space. The custom kernel workflow runs separately.
 
 ### Read the output
 
 | File | What to check |
 | --- | --- |
-| `Image` | Uncompressed ARM64 Linux kernel. The script checks the header magic, not hardware compatibility. |
+| `Image` | The script checks the uncompressed ARM64 kernel header. Device compatibility requires separate testing. |
 | `resolved.xml` | Per-project Git revisions exported with `repo manifest -r`. |
 | `build.json` | Manifest commit, kernel/common commit, architecture and build label. |
-| `SHA256SUMS` | Digests of the other three files. These detect changes, not the publisher's identity. |
+| `SHA256SUMS` | Check these digests to detect changes to the three output files. |
 
 The **manifest repository** is pinned. Some component revisions in that manifest
 are moving branches. Consecutive builds can therefore differ; keep the resolved
@@ -123,10 +122,11 @@ mengunduh source baru, membangun kernel di folder sementara, lalu menyimpan
 hasil yang lolos pemeriksaan. Folder sementara dibersihkan saat proses
 berakhir normal.
 
-Di GitHub Actions, yang tersedia hanya cek fixture dan daftar perintah build.
+Workflow stock di GitHub Actions memeriksa fixture dan menampilkan rencana build.
 Cek itu tidak mengompilasi kernel atau membuat artefak. Cek baru bisa berjalan
 jika maintainer mengaktifkan variabel repo `ENABLE_PLAN_CI` lalu menjalankannya
-secara manual dari `main`. Build penuh tetap dijalankan di mesin Linux sendiri.
+secara manual dari `main`. Jalankan build stock penuh di mesin Linux sendiri.
+Untuk paket AnyKernel3, ikuti [panduan build kustom](MANUAL-BUILD.md).
 
 Simpan `Image`, `resolved.xml`, `build.json` dan `SHA256SUMS` bersama-sama.
 Commit manifest utama dikunci, tetapi sebagian komponen masih mengikuti
@@ -136,10 +136,9 @@ memeriksa keutuhan berkas, bukan kecocokan kernel dengan ponsel.
 
 ## Sources and scope
 
-This repository contains independent orchestration and tests. It does not
-vendor kernel sources or copy a fork's history. AOSP sources and any resulting
-artifacts remain subject to their respective licenses. See the
-[provenance notes](docs/provenance.md) for what was carried forward.
+The stock builder fetches AOSP sources at build time. The
+[provenance notes](provenance.md) explain how the stock and custom build
+histories fit together.
 
 - [AOSP kernel build guide](https://source.android.com/docs/setup/build/building-kernels)
 - [Android 16 kernel build definitions](https://android.googlesource.com/kernel/common/+/refs/heads/android16-6.12/BUILD.bazel)

@@ -1,6 +1,23 @@
 {
   "items": [
     {
+      "date": "2026-12-20",
+      "content_md": [
+        "## Android GKI Build",
+        "",
+        "Choose a stock AOSP Image or an AnyKernel3 ZIP with BakaSU and SUSFS.",
+        "",
+        "[Compare the build targets](https://github.com/femmynuppu/android-gki-build/blob/main/KERNEL-BUILD-OVERVIEW.md)"
+      ],
+      "content_zh_md": [
+        "## Android GKI Build",
+        "",
+        "可以在本地构建原版 AOSP Image，也可以使用 GitHub Actions 构建集成 BakaSU 和 SUSFS 的 AnyKernel3 ZIP。",
+        "",
+        "[查看构建目标](https://github.com/femmynuppu/android-gki-build/blob/main/KERNEL-BUILD-OVERVIEW.md)"
+      ]
+    },
+    {
       "date": "2026-02-21",
       "content_md": [
         "## GKI Kernel Version Tracker",

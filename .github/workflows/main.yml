@@ -8,7 +8,7 @@
 # 4. 创建 GitHub Release (可选)
 # ========================================
 
-name: 构建内核
+name: Build selected Android kernel families
 
 # 适配 Node.js 24
 env:
@@ -28,7 +28,7 @@ on:
     inputs:
       # ==================== 发布配置 ====================
       release_type:
-        description: "发布类型"
+        description: "Output destination. Choose Actions to keep the files on this run."
         type: choice
         options:
           - Actions
@@ -39,24 +39,24 @@ on:
       # ==================== KernelSU 配置 ====================
       # KernelSU 变体固定为 BakaSU (原 ReSukiSU)
       kernelsu_branch:
-        description: "BakaSU branch (main/dev/自定义，留空使用main)"
+        description: "BakaSU branch or commit. The 6.12.38 preset uses its pinned revision."
         type: string
         default: "main"
         required: false
 
       # ==================== 可选配置 ====================
       version:
-        description: "自定义版本名 (可选)"
+        description: "Optional kernel release name"
         type: string
         default: ""
         required: false
       build_time:
-        description: "自定义构建时间 (可选，N或留空=当前UTC)"
+        description: "Optional build time. Use N for the default timestamp."
         type: string
         default: "Sun Dec 01 08:10:00 UTC 2024"
         required: false
       droidspaces:
-        description: "Droidspaces 容器支持 (5.10~6.6: 槽位补丁, 6.12: 开/关)"
+        description: "Droidspaces slot for kernels up to 6.6. On 6.12 any slot enables it."
         type: choice
         options:
           - "off"
@@ -65,25 +65,25 @@ on:
           - "345"
         default: "off"
       droidspaces_ntsync:
-        description: "启用 Droidspaces 容器 NTSync 支持（需启用 Droidspaces）"
+        description: "Enable NTSync with Droidspaces"
         type: boolean
         default: false
 
       # ==================== 功能开关 ====================
       use_zram:
-        description: "启用 ZRAM 增强算法"
+        description: "Enable additional ZRAM codecs"
         type: boolean
         default: false
       use_bbg:
-        description: "启用 BBG 防格机"
+        description: "Enable Baseband Guard"
         type: boolean
         default: false
       use_rekernel:
-        description: "启用 Re-Kernel 驱动"
+        description: "Enable the experimental Re-Kernel driver"
         type: boolean
         default: false
       cancel_susfs:
-        description: "禁用 SUSFS"
+        description: "Disable SUSFS"
         type: boolean
         default: false
 
@@ -109,18 +109,18 @@ on:
         type: boolean
         default: false
       build_all:
-        description: "构建全部版本"
+        description: "Build every kernel family. Clear this to use the individual selections."
         type: boolean
         default: true
 
       # ==================== Bot-Push 选项 ====================
       commit:
-        description: "Commit (sha 或描述)"
+        description: "Optional commit reference for the release notes"
         type: string
         default: ""
         required: false
       change_log:
-        description: "Change Log (可选，支持多行)"
+        description: "Optional changes for the release notes"
         type: string
         default: ""
         required: false
@@ -256,15 +256,18 @@ jobs:
           path: AIO-REJ.zip
           if-no-files-found: ignore
 
-  # ==================== 创建发布 ====================
-  # 当 release_type 不是 Actions 时，创建 GitHub Release
-  # 仅限指定仓库运行，fork 仓库跳过此步骤
   release:
-    if: ${{ always() && !cancelled() && inputs.release_type != 'Actions' && (github.repository == 'ReSukiSU-GKI/GKI_KernelSU_SUSFS' || github.repository == 'femmynuppu/GKI_KernelSU_SUSFS' || github.repository == 'Baka-SU/GKI_KernelSU_SUSFS') }}
+    if: >-
+      always() && !cancelled() && inputs.release_type != 'Actions' &&
+      github.repository == 'femmynuppu/android-gki-build' && github.ref == 'refs/heads/main' &&
+      needs.get-manager.result == 'success' &&
+      !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') &&
+      (inputs.build_all || inputs.build_a12_5_10 || inputs.build_a13_5_15 ||
+       inputs.build_a14_6_1 || inputs.build_a15_6_6 || inputs.build_a16_6_12)
     runs-on: ubuntu-latest
     permissions:
       contents: write
-      actions: write
+      actions: read
     needs:
       - get-manager
       - build-a12-5-10
@@ -272,410 +275,70 @@ jobs:
       - build-a14-6-1
       - build-a15-6-6
       - build-a16-6-12
-
-    # ==================== 环境变量 ====================
     env:
-      REPO_OWNER: ${{ github.repository_owner }}
-      REPO_NAME: ${{ github.event.repository.name }}
-      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      TAG: gki-${{ github.run_id }}-r${{ github.run_attempt }}
     steps:
-      # ==================== 设置显示名称 ====================
-      # 预计算各种显示名称，简化后续引用
-      - name: 设置显示名称
+      - name: Collect the original installer and evidence ZIPs
         run: |
-          KSU_NAME="BakaSU"
-          echo "KSU_NAME=$KSU_NAME" >> $GITHUB_ENV
+          set -euo pipefail
+          mkdir -p bundles
+          gh api --paginate "repos/$GH_REPO/actions/runs/$GITHUB_RUN_ID/artifacts?per_page=100" \
+            --jq '.artifacts[] | select(.expired == false) | [.id, .name, .digest] | @tsv' > artifacts.tsv
+          while IFS=$'\t' read -r id name digest; do
+            case "$name" in
+              *-AnyKernel3|*-BuildEvidence|Specifications-*-attempt-"$GITHUB_RUN_ATTEMPT"|BakaSU-Manager*|susfs-*) ;;
+              *) continue ;;
+            esac
+            [[ "$name" =~ ^[a-zA-Z0-9._()+-]+$ && "$id" =~ ^[0-9]+$ && "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]
+            gh api "repos/$GH_REPO/actions/artifacts/$id/zip" > "bundles/$name.zip"
+            echo "${digest#sha256:}  bundles/$name.zip" | sha256sum -c -
+          done < artifacts.tsv
+          cd bundles
+          compgen -G '*-AnyKernel3.zip' >/dev/null
+          sha256sum ./*.zip > SHA256SUMS
 
-          KSU_VER="${{ needs.get-manager.outputs.ksuVer }}"
-          SUS_VER="${{ needs.get-manager.outputs.susVer }}"
-          echo "KSU_VER=$KSU_VER" >> $GITHUB_ENV
-          echo "SUS_VER=$SUS_VER" >> $GITHUB_ENV
-
-          echo "LZ4_STATUS=${{ inputs.use_zram && '开启' || '未开启' }}" >> $GITHUB_ENV
-          echo "BBG_STATUS=${{ inputs.use_bbg && '支持' || '不支持' }}" >> $GITHUB_ENV
-          echo "LZ4_SUFFIX=${{ inputs.use_zram && '、LZ4KD' || '' }}" >> $GITHUB_ENV
-
-          echo "HOOK_TYPE=-> SUSFS Inline Hooks" >> $GITHUB_ENV
-          echo "MOUNT_TYPE=-> Magic Mount 支持" >> $GITHUB_ENV
-          echo "KSU_SUFFIX=" >> $GITHUB_ENV
-
-          if [ -n "${{ inputs.kernelsu_branch }}" ]; then
-            echo "BRANCH_INFO=(${{ inputs.kernelsu_branch }})" >> $GITHUB_ENV
-          else
-            echo "BRANCH_INFO=稳定版" >> $GITHUB_ENV
-          fi
-
-          echo "RELEASE_NAME=GKI内核: ${KSU_NAME}(${KSU_VER}) & SUSFS ${SUS_VER}" >> $GITHUB_ENV
-
-      - name: 验证构建状态
+      - name: Publish only after every release file has uploaded
+        env:
+          RELEASE_TYPE: ${{ inputs.release_type }}
+          CHANGE_LOG: ${{ inputs.change_log }}
+          COMMIT_NOTE: ${{ inputs.commit }}
         run: |
-          failed=0
-          check_build() {
-            local selected="$1" job_name="$2" result="$3"
-            if [[ "$selected" == "true" && "$result" != "success" && "$result" != "skipped" ]]; then
-              echo "选中的构建任务 $job_name 失败 (结果: $result)"
-              failed=1
-            fi
+          set -euo pipefail
+          {
+            printf 'Built from [%s](%s/%s/commit/%s).\n\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GH_REPO" "$GITHUB_SHA"
+            printf 'Read the [build specifications](%s/%s/actions/runs/%s) before choosing an installer.\n\n' "$GITHUB_SERVER_URL" "$GH_REPO" "$GITHUB_RUN_ID"
+            printf '%s\n' 'Choose the AnyKernel3 ZIP for your kernel, KMI and page size. Keep the ZIP intact. The other archives contain reports or companion files.'
+            printf '\n%s\n%s\n' "$COMMIT_NOTE" "$CHANGE_LOG"
+          } > release.md
+          flags=(--draft --target "$GITHUB_SHA" --notes-file release.md --title "Android GKI Build $TAG")
+          if [ "$RELEASE_TYPE" = Pre-Release ]; then flags+=(--prerelease); fi
+          gh release create "$TAG" "${flags[@]}"
+          gh release upload "$TAG" bundles/*
+          gh release edit "$TAG" --draft=false
+          printf '## Release published\n\n[%s](%s/%s/releases/tag/%s)\n' \
+            "$TAG" "$GITHUB_SERVER_URL" "$GH_REPO" "$TAG" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Notify the configured release chats
+        if: vars.ENABLE_TELEGRAM_NOTICES == 'true'
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          CHANNEL: ${{ secrets.CHAT_ID }}
+          GROUP: ${{ secrets.CHAT_ID_2 }}
+          GROUP_THREAD: ${{ secrets.MESSAGE_THREAD_ID }}
+          DISCUSSION: ${{ secrets.CHAT_ID_3 }}
+          DISCUSSION_THREAD: ${{ secrets.MESSAGE_THREAD_ID_2 }}
+        run: |
+          set -euo pipefail
+          : "${BOT_TOKEN:?Configure BOT_TOKEN first}"
+          send_notice() {
+            local chat=$1 thread=$2
+            local args=(--data-urlencode "chat_id=$chat" --data-urlencode "text=Android GKI Build $TAG $GITHUB_SERVER_URL/$GH_REPO/releases/tag/$TAG")
+            if [[ -n "$thread" ]]; then args+=(--data-urlencode "message_thread_id=$thread"); fi
+            curl --fail --silent --show-error "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
+              "${args[@]}" | jq -e '.ok == true' >/dev/null
           }
-          check_build "${{ inputs.build_a12_5_10 || inputs.build_all }}" "build-a12-5-10" "${{ needs.build-a12-5-10.result }}"
-          check_build "${{ inputs.build_a13_5_15 || inputs.build_all }}" "build-a13-5-15" "${{ needs.build-a13-5-15.result }}"
-          check_build "${{ inputs.build_a14_6_1 || inputs.build_all }}" "build-a14-6-1" "${{ needs.build-a14-6-1.result }}"
-          check_build "${{ inputs.build_a15_6_6 || inputs.build_all }}" "build-a15-6-6" "${{ needs.build-a15-6-6.result }}"
-          check_build "${{ inputs.build_a16_6_12 || inputs.build_all }}" "build-a16-6-12" "${{ needs.build-a16-6-12.result }}"
-          [[ "$failed" -ne 0 ]] && exit 1 || true
-
-      - name: 检出代码
-        uses: actions/checkout@v6
-        with:
-          ref: ${{ github.sha }}
-
-      - name: 确定 KSU 分支
-        if: inputs.kernelsu_branch != ''
-        run: |
-          BRANCH="${{ inputs.kernelsu_branch }}"
-          echo "KSU_BRANCH=$BRANCH" >> $GITHUB_ENV
-
-      - name: 获取 KernelSU 提交信息
-        run: |
-          REPO_URL="https://github.com/Baka-SU/BakaSU.git"
-          REPO_URL2="Baka-SU/BakaSU"
-
-          # 如果用户输入了自定义分支/commit，优先使用
-          if [ -n "${{ inputs.kernelsu_branch }}" ]; then
-            BRANCH_INPUT="${{ inputs.kernelsu_branch }}"
-            # 检查是否是 commit hash (40位十六进制)
-            if [[ "$BRANCH_INPUT" =~ ^[a-fA-F0-9]{40}$ ]]; then
-              KSU_REF=$BRANCH_INPUT
-              KSU_URL="https://github.com/$REPO_URL2/commit/$BRANCH_INPUT"
-            else
-              # 是分支名，获取该分支的最新 commit
-              COMMIT_HASH=$(git ls-remote $REPO_URL refs/heads/$BRANCH_INPUT | awk '{ print $1 }')
-              KSU_REF=$COMMIT_HASH
-              KSU_URL="https://github.com/$REPO_URL2/commit/$COMMIT_HASH"
-            fi
-          else
-            # 稳定版：获取最新 tag
-            TAG=$(git ls-remote --tags --sort=-v:refname $REPO_URL | grep -o 'refs/tags/.*' | cut -d'/' -f3 | head -n1)
-            KSU_REF=$TAG
-            KSU_URL="https://github.com/$REPO_URL2/releases/tag/$TAG"
-          fi
-
-          echo "KSU_REF=$KSU_REF" >> $GITHUB_ENV
-          echo "KSU_URL=$KSU_URL" >> $GITHUB_ENV
-
-      - name: 获取 SUSFS 提交信息
-        run: |
-          GITLAB_OWNER="simonpunk"
-          GITLAB_REPO="susfs4ksu"
-          declare -A BRANCH_MAP=(
-            ["gki_android12_5_10"]="gki-android12-5.10"
-            ["gki_android13_5_15"]="gki-android13-5.15"
-            ["gki_android14_6_1"]="gki-android14-6.1"
-            ["gki_android15_6_6"]="gki-android15-6.6"
-            ["gki_android16_6_12"]="gki-android16-6.12"
-          )
-          for var_name in "${!BRANCH_MAP[@]}"; do
-            branch_name="${BRANCH_MAP[$var_name]}"
-            COMMIT_HASH=$(git ls-remote https://gitlab.com/$GITLAB_OWNER/$GITLAB_REPO.git refs/heads/$branch_name | awk '{ print $1 }')
-            if [[ -n "$COMMIT_HASH" ]]; then
-              COMMIT_URL="https://gitlab.com/$GITLAB_OWNER/$GITLAB_REPO/-/commit/$COMMIT_HASH"
-              echo "COMMIT_HASH_${var_name}=$COMMIT_HASH" >> "$GITHUB_ENV"
-              echo "COMMIT_URL_${var_name}=$COMMIT_URL" >> "$GITHUB_ENV"
-            fi
-          done
-
-      - name: 生成发布说明
-        run: |
-          cat > release_body.md << EOF
-          ## 📦 本次发布内容 / Release Contents
-
-          **${{ env.KSU_NAME }}** + **SUSFS ${{ env.SUS_VER }}**${{ env.LZ4_SUFFIX }}
-
-          ### ✨ 功能特性 / Features
-
-          | 组件 / Component | 状态 / Status |
-          |:---|:---|
-          | ${{ env.KSU_NAME }} | ${{ env.KSU_SUFFIX }}${{ env.BRANCH_INFO }} |
-          | SUSFS | ඞ ${{ env.SUS_VER }} |
-          | BBG 安全补丁 | ${{ env.BBG_STATUS }} |
-          | LZ4KD & ONEPLUS_LZ4K | ${{ env.LZ4_STATUS }} |
-          | LZ4 | v1.10.0 ${{ env.LZ4_STATUS }} |
-
-          ${{ env.HOOK_TYPE }}
-          ${{ env.MOUNT_TYPE }}
-
-          > 💡 [Unicode 零宽绕过修复](https://t.me/real5ec1cff/268) - 请使用 Xposed 模块
-
-          ### 📥 推荐模块 / Recommended Module
-
-          - https://github.com/sidex15/ksu_module_susfs
-
-          ---
-
-          > [!IMPORTANT]
-          > ### ⚠️ 风险声明 / Risk Disclaimer
-          >
-          > 本项目整合了多个**活跃维护的上游组件**，由于各组件更新频繁且相互依赖，**可能出现以下问题**：
-          >
-          > - 🔄 无限重启 (Bootloop)
-          > - 🐛 功能异常或系统不稳定
-          >
-          > **刷入前请务必：**
-          > 1. 备份原厂 Boot 镜像，确保可随时恢复
-          > 2. 记录当前时间，便于日志分析
-          >
-          > ---
-          >
-          > This project integrates multiple **actively maintained upstream components**. Due to frequent updates and dependencies, **the following issues may occur**:
-          >
-          > - 🔄 Bootloop
-          > - 🐛 Functional issues or system instability
-          >
-          > **Before flashing, please ensure:**
-          > 1. Backup your stock boot image for recovery
-          > 2. Note the current time for log analysis
-
-          <details>
-          <summary>📋 刷入后指南 / Post-Flash Guide</summary>
-
-          #### ✅ 如果正常启动 / If Boot Successful
-
-          恭喜！享受你的新内核吧 🎉
-
-          Congratulations! Enjoy your new kernel 🎉
-
-          #### ❌ 如果无法启动 / If Boot Failed
-
-          1. 恢复原厂 Boot 镜像
-          2. 使用 KernelSU 管理器提取内核日志
-          3. 将日志提交到 [Issues](https://github.com/zzh20188/GKI_KernelSU_SUSFS/issues) 或咨询专业人士
-
-          1. Restore stock boot image
-          2. Extract kernel logs using KernelSU Manager
-          3. Submit logs to [Issues](https://github.com/zzh20188/GKI_KernelSU_SUSFS/issues) or consult experts
-
-          </details>
-
-          ---
-
-          <details>
-          <summary>🔗 提交信息 / Commit Info</summary>
-
-          **KernelSU (BakaSU)**: [${{ env.KSU_REF }}](${{ env.KSU_URL }})
-
-          **SUSFS4KSU**:
-          - gki-android12-5.10: [${{ env.COMMIT_HASH_gki_android12_5_10 }}](${{ env.COMMIT_URL_gki_android12_5_10 }})
-          - gki-android13-5.15: [${{ env.COMMIT_HASH_gki_android13_5_15 }}](${{ env.COMMIT_URL_gki_android13_5_15 }})
-          - gki-android14-6.1: [${{ env.COMMIT_HASH_gki_android14_6_1 }}](${{ env.COMMIT_URL_gki_android14_6_1 }})
-          - gki-android15-6.6: [${{ env.COMMIT_HASH_gki_android15_6_6 }}](${{ env.COMMIT_URL_gki_android15_6_6 }})
-          - gki-android16-6.12: [${{ env.COMMIT_HASH_gki_android16_6_12 }}](${{ env.COMMIT_URL_gki_android16_6_12 }})
-
-          </details>
-
-          ---
-
-          **LTO**: thin
-
-          📂 点击下方 **Assets** 展开下载 / Click **Assets** below to download
-          EOF
-
-      - name: 生成版本标签
-        run: |
-          SUS_VERSION="${{ needs.get-manager.outputs.susVer }}"
-          if [ -z "$SUS_VERSION" ]; then
-            echo "警告: 未获取到 SUSFS 版本，使用默认版本号"
-            SUS_VERSION="1.0.0"
-          fi
-
-          LATEST_TAG=$(gh api repos/$REPO_OWNER/$REPO_NAME/tags --jq '.[0].name' 2>/dev/null | sed 's/-.*//' || echo "")
-
-          if [ "$SUS_VERSION" = "$LATEST_TAG" ]; then
-            LATEST_TAG=$(gh api repos/$REPO_OWNER/$REPO_NAME/tags --jq '.[0].name')
-          else
-            LATEST_TAG="$SUS_VERSION-r0"
-          fi
-
-          NEW_TAG=$(echo "$LATEST_TAG" | awk -F'-r' '{suffix=$2; if (!suffix) suffix=0; suffix++; printf "%s-r%d", $1, suffix}')
-          echo "NEW_TAG=$NEW_TAG" >> $GITHUB_ENV
-
-          echo "生成标签: $NEW_TAG"
-
-      - name: 下载构建产物
-        uses: actions/download-artifact@v8
-        with:
-          path: ./downloaded-artifacts
-
-      - name: 创建 GitHub Release
-        run: |
-          PRERELEASE_FLAG=""
-          if [ "${{ inputs.release_type }}" == "Pre-Release" ]; then
-            PRERELEASE_FLAG="--prerelease"
-          fi
-
-          gh release create "$NEW_TAG" \
-            --title "${{ env.RELEASE_NAME }}" \
-            --notes-file release_body.md \
-            --target "$GITHUB_SHA" \
-            $PRERELEASE_FLAG
-
-      - name: 上传管理器和 SUSFS 模块
-        continue-on-error: true
-        run: |
-          echo "准备上传 APK 与 SUSFS 模块..."
-          apk_count=$(find ./downloaded-artifacts -type f -name "*.apk" | wc -l || true)
-          sus_count=$(find ./downloaded-artifacts -type f -path "./downloaded-artifacts/susfs-*/*" | wc -l || true)
-          echo "APK files: ${apk_count}"
-          echo "SUSFS files: ${sus_count}"
-          find ./downloaded-artifacts -type f -name "*.apk" -print0 | \
-          while IFS= read -r -d '' f; do
-            gh release upload "$NEW_TAG" "$f" || true
-          done
-          find ./downloaded-artifacts -type f -path "./downloaded-artifacts/susfs-*/*" -print0 | \
-          while IFS= read -r -d '' f; do
-            gh release upload "$NEW_TAG" "$f" || true
-          done
-
-      - name: 上传内核产物
-        run: |
-          for file in ./downloaded-artifacts/*_kernel-*/*; do
-            [ -d "$file" ] && continue
-            [[ "$file" == *-Rejects/* ]] && continue
-            echo "上传 $file..."
-            gh release upload "$NEW_TAG" "$file"
-          done
-
-      - name: 将发布由draft转换为publish状态
-        run: |
-          gh release edit --draft=false "$NEW_TAG"
-
-      - name: 构建摘要
-        run: |
-          echo "## 发布已创建" >> $GITHUB_STEP_SUMMARY
-          echo "- **标签**: $NEW_TAG" >> $GITHUB_STEP_SUMMARY
-          echo "- **类型**: ${{ inputs.release_type }}" >> $GITHUB_STEP_SUMMARY
-          echo "- **链接**: https://github.com/$REPO_OWNER/$REPO_NAME/releases/tag/$NEW_TAG" >> $GITHUB_STEP_SUMMARY
-
-      - name: 发送 Telegram 频道通知
-        env:
-          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-          CHAT_ID: ${{ secrets.CHAT_ID }}
-        run: |
-          set -euo pipefail
-
-          INPUT_COMMIT="${{ inputs.commit }}"
-          INPUT_CHANGE_LOG="${{ inputs.change_log }}"
-
-          TEXT=$(cat <<EOF
-          <b>New GKI Release:</b>
-          
-          Branch: <code>${{ github.ref_name }}</code>
-          Commit: ${INPUT_COMMIT}
-          Tag: <code>${NEW_TAG}</code>
-          
-          Features:
-          <pre>BakaSU = true
-          SuSFS = ${{ inputs.cancel_susfs && 'false' || 'true' }}
-          BBG = ${{ inputs.use_bbg && 'true' || 'false' }}
-          LZ4KD = ${{ inputs.use_zram && 'true' || 'false' }}
-          Re-Kernel = ${{ inputs.use_rekernel && 'true' || 'false' }}
-          Droidspaces = ${{ inputs.droidspaces }}${{ inputs.droidspaces_ntsync && ' + NTSync' || '' }}
-          KPatch-Next Support = true</pre>
-          Change Log:
-          <pre>${INPUT_CHANGE_LOG}
-          </pre>
-
-          Download: <a href="https://github.com/${{ github.repository }}/releases/tag/${NEW_TAG}">Click Here</a>
-
-          Note: The "commit" here refers to BakaSU's commit, not this repository's.
-          EOF
-          )
-
-          curl -s "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
-            -d chat_id="${CHAT_ID}" \
-            -d parse_mode="HTML" \
-            --data-urlencode text="${TEXT}"
-
-      - name: 发送 Telegram 群组通知(BakaSU群组)
-        env:
-          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-          CHAT_ID: ${{ secrets.CHAT_ID_2 }}
-          message_thread_id: ${{secrets.MESSAGE_THREAD_ID}}
-        run: |
-          set -euo pipefail
-
-          INPUT_COMMIT="${{ inputs.commit }}"
-          INPUT_CHANGE_LOG="${{ inputs.change_log }}"
-
-          TEXT=$(cat <<EOF
-          <b>New GKI Release:</b>
-
-          Branch: <code>${{ github.ref_name }}</code>
-          Commit: ${INPUT_COMMIT}
-          Tag: <code>${NEW_TAG}</code>
-
-          Features:
-          <pre>BakaSU = true
-          SuSFS = ${{ inputs.cancel_susfs && 'false' || 'true' }}
-          BBG = ${{ inputs.use_bbg && 'true' || 'false' }}
-          LZ4KD = ${{ inputs.use_zram && 'true' || 'false' }}
-          Re-Kernel = ${{ inputs.use_rekernel && 'true' || 'false' }}
-          Droidspaces = ${{ inputs.droidspaces }}${{ inputs.droidspaces_ntsync && ' + NTSync' || '' }}
-          KPatch-Next Support = true</pre>
-          Change Log:
-          <pre>${INPUT_CHANGE_LOG}
-          </pre>
-
-          Download: <a href="https://github.com/${{ github.repository }}/releases/tag/${NEW_TAG}">View In Releases</a>
-
-          Note: The "commit" here refers to BakaSU's commit, not this repository's.
-          EOF
-          )
-
-          curl -s "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
-            -d chat_id="${CHAT_ID}" \
-            -d message_thread_id="${message_thread_id}" \
-            -d parse_mode="HTML" \
-            --data-urlencode text="${TEXT}"
-
-      - name: 发送 Telegram 群组通知(频道讨论组)
-        env:
-          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
-          CHAT_ID: ${{ secrets.CHAT_ID_3 }}
-          message_thread_id: ${{secrets.MESSAGE_THREAD_ID_2}}
-        run: |
-          set -euo pipefail
-
-          INPUT_COMMIT="${{ inputs.commit }}"
-          INPUT_CHANGE_LOG="${{ inputs.change_log }}"
-
-          TEXT=$(cat <<EOF
-          <b>New GKI Release:</b>
-
-          Branch: <code>${{ github.ref_name }}</code>
-          Commit: ${INPUT_COMMIT}
-          Tag: <code>${NEW_TAG}</code>
-
-          Features:
-          <pre>BakaSU = true
-          SuSFS = ${{ inputs.cancel_susfs && 'false' || 'true' }}
-          BBG = ${{ inputs.use_bbg && 'true' || 'false' }}
-          LZ4KD = ${{ inputs.use_zram && 'true' || 'false' }}
-          Re-Kernel = ${{ inputs.use_rekernel && 'true' || 'false' }}
-          Droidspaces = ${{ inputs.droidspaces }}${{ inputs.droidspaces_ntsync && ' + NTSync' || '' }}
-          KPatch-Next Support = true</pre>
-          Change Log:
-          <pre>${INPUT_CHANGE_LOG}
-          </pre>
-
-          Download: <a href="https://github.com/${{ github.repository }}/releases/tag/${NEW_TAG}">View In Releases</a>
-
-          Note: The "commit" here refers to BakaSU's commit, not this repository's.
-          EOF
-          )
-
-          curl -s "https://api.telegram.org/bot${BOT_TOKEN}/sendMessage" \
-            -d chat_id="${CHAT_ID}" \
-            -d message_thread_id="${message_thread_id}" \
-            -d parse_mode="HTML" \
-            --data-urlencode text="${TEXT}"
+          if [[ -n "$CHANNEL" ]]; then send_notice "$CHANNEL" ""; fi
+          if [[ -n "$GROUP" ]]; then send_notice "$GROUP" "$GROUP_THREAD"; fi
+          if [[ -n "$DISCUSSION" ]]; then send_notice "$DISCUSSION" "$DISCUSSION_THREAD"; fi

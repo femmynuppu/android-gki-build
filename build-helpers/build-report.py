@@ -317,12 +317,12 @@ def collect(workspace, env, steps, inputs, output):
 
 def cell(value):
     if value is None:
-        return "—"
+        return "N/A"
     if isinstance(value, bool):
         return "Yes" if value else "No"
     text = " ".join(str(value).split())
     if not text:
-        return "—"
+        return "N/A"
     # Only explicitly constructed URLs become links. Treat refs, labels, flags
     # and source-derived strings as text even when they contain Markdown.
     return ("<code>" + html.escape(text[:2048], quote=False).replace("|", "&#124;")
@@ -390,7 +390,7 @@ def render(report):
     ])
     lines += ["### Features", "",
               "Built in and Module refer to the compiled configuration. A patch step alone does not prove runtime behavior. "
-              "A dash means no applicable input or measurement.", ""]
+              "N/A marks a field without an applicable input or measurement.", ""]
     table(["Feature", "Requested", "Build result", "Config symbol"],
           [(row["name"], row["requested"], row["state"], "CONFIG_" + row["symbol"] if row["symbol"] else None)
            for row in report["features"]])

@@ -5,7 +5,7 @@ The [single-target workflow](../.github/workflows/manual-6.12.38.yml) builds **A
 ## Run from GitHub
 
 1. Open **Actions** in a repository where you have workflow dispatch access. If you lack access here, fork this project and enable Actions in your own fork.
-2. Select **Build GKI 6.12.38 (Android 16, KMI Bypass)**. The [upstream workflow page](https://github.com/femmynuppu/GKI_KernelSU_SUSFS/actions/workflows/manual-6.12.38.yml) points to the original repository.
+2. Select [Build GKI 6.12.38 (Android 16, KMI Bypass)](https://github.com/femmynuppu/android-gki-build/actions/workflows/manual-6.12.38.yml). If you use a fork, select that workflow in your fork.
 3. Click **Run workflow**, select `main`, then confirm. This profile has no fields to fill in.
 4. Open the new run. After the job finishes, read **Summary** and look under **Artifacts**. The run produces one kernel and does not create a release, publish a tag or send a notification.
 
@@ -13,7 +13,7 @@ The [shared workflow](../.github/workflows/build.yml) receives BakaSU, SUSFS, No
 
 ## Run from a terminal
 
-Install Python 3.10 or newer and a current [GitHub CLI](https://cli.github.com/). Authenticate with `gh auth login` if needed. Run these commands from your clone. The [script](../scripts/build-manual.py) dispatches GitHub Actions. No Android build toolchain is required locally.
+Install Python 3.10 or later and a current [GitHub CLI](https://cli.github.com/). Authenticate with `gh auth login` if needed. The [script](../scripts/build-manual.py) starts a GitHub Actions runner, so you can use a laptop without the Android toolchain. For a stock build on Linux, follow the [stock guide](STOCK-GKI.md).
 
 ```sh
 gh auth status
@@ -43,7 +43,7 @@ python3 scripts/build-manual.py --inputs my-build.json --dry-run
 python3 scripts/build-manual.py --inputs my-build.json --download ./out
 ```
 
-Use `cancel_susfs: false` in JSON to enable SUSFS. The locked 6.12.38 profile resolves an empty BakaSU ref or `main` to the approved commit. Other BakaSU revisions require a corresponding source lock update. The profile retains Kleaf's release identity and source timestamp. Changing the custom release or build time does not override those values on this profile.
+Set `"cancel_susfs": false` in JSON to enable SUSFS. For 6.12.38, the workflow resolves an empty BakaSU ref or `main` to the pinned commit. Other BakaSU revisions require a corresponding source lock update. Kleaf supplies the release identity and source timestamp for this profile, even if you enter custom values.
 
 ## Read the results
 
@@ -67,6 +67,14 @@ The [KMI compatibility profile](../build-helpers/6.12.38/boot/prepare-kmi.py) re
 The [radio test](../build-helpers/6.12.38/boot/radio/init.go) loads the [pinned Google modules](../build-helpers/6.12.38/boot/radio-modules.json) in an isolated ARM64 guest. It checks simulated Wi-Fi interfaces plus Bluetooth and NFC sockets. The [feature test](../build-helpers/6.12.38/boot/init.go) checks security module registration, TCP traffic and ZRAM. No test modules are installed on your phone.
 
 Real Wi-Fi association, Bluetooth pairing, NFC tag reads and vendor-specific modules require testing on the intended device. Confirm the ROM, KMI, page size and boot layout. Keep the original boot image and a recovery method. The 4 KiB profile is unsuitable for a 16 KiB target.
+
+## Maintainer workflows
+
+The [family selector](../.github/workflows/main.yml) defaults to Actions artifacts. Clear **Build every kernel family** before selecting individual families. Only an explicit release selection on this repository's `main` can publish a release. The release job verifies ZIP digests and uploads the archives to a draft before publication.
+
+The [data refresh](../.github/workflows/update-pages.yml) runs manually. This branch has no Pages frontend. Deployment requires a branch with the web project, configured Pages and an explicit deployment request.
+
+The standalone [Telegram notice](../.github/workflows/send_bot_notice.yml) requires the owner's manual dispatch and repository-specific chat credentials. Release notifications stay off unless a maintainer enables `ENABLE_TELEGRAM_NOTICES` and configures the relevant secrets. The single-target kernel workflow uses neither integration.
 
 ## Check the helper without building
 

@@ -1,4 +1,4 @@
-name: 内核构建 - Android 14 (6.1)
+name: Build Android 14 (6.1) kernel matrix
 
 # 适配 Node.js 24
 env:
@@ -13,41 +13,41 @@ on:
     inputs:
       # KernelSU 变体固定为 BakaSU (原 ReSukiSU)
       kernelsu_branch:
-        description: "BakaSU 分支 (main/自定义commit hash，留空使用默认)"
+        description: "BakaSU branch or commit. Leave blank for the pinned revision."
         required: false
         type: string
         default: ""
       version:
-        description: "自定义版本名 (可选)"
+        description: "Optional kernel release name"
         required: false
         type: string
       build_time:
-        description: "自定义构建时间 (可选，N或留空=当前UTC)"
+        description: "Optional build time. Use N for the default timestamp."
         required: false
         type: string
         default: "Sun Dec 01 08:10:00 UTC 2024"
       use_zram:
-        description: "启用 ZRAM 增强算法"
+        description: "Enable additional ZRAM codecs"
         required: true
         type: boolean
         default: false
       use_bbg:
-        description: "启用 BBG 防格机"
+        description: "Enable Baseband Guard"
         required: true
         type: boolean
         default: false
       use_rekernel:
-        description: "启用 Re-Kernel 驱动"
+        description: "Enable the experimental Re-Kernel driver"
         required: false
         type: boolean
         default: false
       cancel_susfs:
-        description: "禁用 SUSFS"
+        description: "Disable SUSFS"
         required: true
         type: boolean
         default: false
       droidspaces:
-        description: "Droidspaces 容器支持"
+        description: "Droidspaces container support"
         required: false
         type: choice
         options:
@@ -57,7 +57,7 @@ on:
           - "345"
         default: "off"
       droidspaces_ntsync:
-        description: "启用 Droidspaces 容器 NTSync 支持（需启用 Droidspaces）"
+        description: "Enable NTSync with Droidspaces"
         required: false
         type: boolean
         default: false
@@ -96,7 +96,7 @@ on:
         type: boolean
         default: false
       called_from_main:
-        description: "是否从 main.yml 调用（内部使用）"
+        description: "Called by the multi-target workflow"
         required: false
         type: boolean
         default: false

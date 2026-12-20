@@ -484,8 +484,8 @@ jobs:
         if: inputs.supp_op
         working-directory: ${{ env.KERNEL_ROOT }}/common/drivers
         run: |
-          echo "Downloading OnePlus 8E support patch..."
-          curl -LSs "https://github.com/zzh20188/GKI_KernelSU_SUSFS/raw/refs/heads/dev/hmbird_patch.c" -o hmbird_patch.c
+          echo "Using the OnePlus 8E patch from this checkout"
+          cp "$GITHUB_WORKSPACE/hmbird_patch.c" hmbird_patch.c
           echo "obj-y += hmbird_patch.o" >> Makefile
 
       # ==================== Resolve KernelSU Branch ====================
