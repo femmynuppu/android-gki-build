@@ -198,6 +198,17 @@ jobs:
           echo "RADIO_MODULES=$GITHUB_WORKSPACE/locked/radio-6.12.38" >> "$GITHUB_ENV"
           echo "KMI_SUFFIX=-KMI-Bypass" >> "$GITHUB_ENV"
 
+      - name: Select the catalog revisions for this Android branch
+        if: inputs.catalog && env.GKI_61238 != 'true'
+        id: catalog_sources
+        env:
+          BRANCH_ID: ${{ inputs.android_version }}-${{ inputs.kernel_version }}
+        run: |
+          python3 -B scripts/catalog_lock.py "$BRANCH_ID"
+          echo "VPNHIDE_SRC=$GITHUB_WORKSPACE/locked/vpnhide" >> "$GITHUB_ENV"
+          echo "NOMOUNT_SRC=$GITHUB_WORKSPACE/locked/nomount/kernel/src" >> "$GITHUB_ENV"
+          mkdir -p locked build-evidence
+
       # ==================== Initialize Build Environment ====================
       - name: Initialize Build Environment
         id: initialize
@@ -317,7 +328,7 @@ jobs:
 
           echo "克隆 SUSFS (分支: $SUSFS_BRANCH)..."
           # BakaSU/ReSukiSU 使用 simonpunk 的原版 SUSFS
-          if [ "$SUSFS_BRANCH" = "gki-android12-5.10" ] || [ "$GKI_61238" = true ]; then
+          if [ "${{ inputs.catalog }}" = true ] || [ "$SUSFS_BRANCH" = "gki-android12-5.10" ] || [ "$GKI_61238" = true ]; then
             bash "$GITHUB_WORKSPACE/build-helpers/checkout-locked-dependency.sh" susfs susfs4ksu
           else
             git clone https://gitlab.com/simonpunk/susfs4ksu.git -b "$SUSFS_BRANCH"
@@ -355,9 +366,11 @@ jobs:
           bash "$GITHUB_WORKSPACE/build-helpers/checkout-locked-dependency.sh" sukisu_patches SukiSU_patch
           echo "使用当前仓库补丁目录: $ZZH_PATCHES"
           bash "$GITHUB_WORKSPACE/build-helpers/checkout-locked-dependency.sh" action_build Action-Build
-          if [ "$GKI_61238" = true ]; then
+          if [ "${{ inputs.catalog }}" = true ] || [ "$GKI_61238" = true ]; then
             bash build-helpers/checkout-locked-dependency.sh nomount locked/nomount
             bash build-helpers/checkout-locked-dependency.sh vpnhide locked/vpnhide
+          fi
+          if [ "$GKI_61238" = true ]; then
             curl -fLsS --retry 4 "https://raw.githubusercontent.com/google/bbr/$(jq -r .bbr3.commit "$LOCK")/net/ipv4/tcp_bbr3.c" -o locked/tcp_bbr3.c
             echo "$(jq -r .bbr3.sha256 "$LOCK")  locked/tcp_bbr3.c" | sha256sum -c -
           fi
@@ -479,7 +492,7 @@ jobs:
 
           NEEDS_FIX=false
           if [[ "${{ inputs.android_version }}" == "android13" && "${{ inputs.kernel_version }}" == "5.10" && $CURRENT_SUB -le 186 ]] ||
-             [[ "${{ inputs.android_version }}" == "android13" && "${{ inputs.kernel_version }}" == "5.15" && $CURRENT_SUB -le 119 ]] ||
+             [[ "${{ inputs.kernel_version }}" == "5.15" && $CURRENT_SUB -le 119 ]] ||
              [[ "${{ inputs.android_version }}" == "android14" && "${{ inputs.kernel_version }}" == "6.1" && $CURRENT_SUB -le 43 ]]; then
             NEEDS_FIX=true
           fi

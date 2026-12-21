@@ -1,0 +1,12 @@
+{
+  "checked_at": "2026-12-21",
+  "susfs": {
+    "android12-5.10": "6f9968f20f0afa11a21f40ed159262c3b3881c73",
+    "android13-5.10": "86dbc9443827a56581d2dbdfc3e271a227b00e60",
+    "android13-5.15": "50603784323cff57fac4bd751429c6b7b88b83dd",
+    "android14-5.15": "4a8bc82d268a92045e6102ba902790c8193b6bdf",
+    "android14-6.1": "a660a45bb3c41394d62a91b505e003f0ee6c59f5",
+    "android15-6.6": "5391c3b97e52e2b3554893cec6ee57f9f921dd61",
+    "android16-6.12": "89d77f3575e626ee6ad9f820de5b8ee24ca87951"
+  }
+}

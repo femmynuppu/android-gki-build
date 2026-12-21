@@ -230,7 +230,7 @@ def collect(workspace, env, steps, inputs, output):
             label = "Source SHA-256 checked"
         if key == "anykernel3" and observed:
             label = "Installer base"
-        if not profile and key in ("nomount", "vpnhide"):
+        if not profile and not observed and key in ("nomount", "vpnhide"):
             entry = get(workspace / "src" / key / "UPSTREAM.json") or entry
             label = "Vendored source"
         if not observed or observed == entry.get("commit"):
