@@ -17,7 +17,11 @@ mapfile -t fields <<< "$metadata"
 [ "${#fields[@]}" = 2 ]
 git init "$DEST"
 git -C "$DEST" remote add origin "${fields[0]}"
-git -C "$DEST" fetch --depth 1 origin "${fields[1]}"
+for attempt in 1 2 3; do
+  if git -C "$DEST" fetch --depth 1 origin "${fields[1]}"; then break; fi
+  if [ "$attempt" -eq 3 ]; then exit 1; fi
+  sleep "$((3 * attempt))"
+done
 git -C "$DEST" checkout --detach FETCH_HEAD
 [ "$(git -C "$DEST" rev-parse HEAD)" = "${fields[1]}" ]
 echo "$COMPONENT checked out at ${fields[1]}"

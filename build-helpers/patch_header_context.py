@@ -13,6 +13,7 @@ def adjust(patch, root):
     """Only remove absent context lines. Never modify additions or deletions."""
     lines = patch.splitlines(keepends=True)
     start = match = anchor = None
+    removed_in_hunk = 0
     keep = []
     removed = set()
     for line in lines:
@@ -20,19 +21,24 @@ def adjust(patch, root):
             name = line.split()[2].removeprefix("a/")
             anchor = None
             match = None
-            if name in ANCHORS and ANCHORS[name] not in (root / name).read_text().splitlines():
-                anchor = ANCHORS[name]
+            if name in ANCHORS:
+                source = set((root / name).read_text().splitlines())
+                anchor = {ANCHORS[name]} - source
+                if name == "fs/namespace.c":
+                    anchor |= {"#include <trace/hooks/fs.h>"} - source
         if line.startswith("@@ "):
             match = HEADER.match(line)
             start = len(keep)
-        if match and anchor and line.rstrip("\n") == " " + anchor:
-            if name in removed:
+            removed_in_hunk = 0
+        if match and anchor and line.startswith(" ") and line[1:].rstrip("\n") in anchor:
+            if (name, line) in removed:
                 raise ValueError(f"Repeated context anchor in {name}")
             a, b, c, d, rest = match.groups()
-            if min(int(b), int(d)) < 2:
+            removed_in_hunk += 1
+            if min(int(b), int(d)) <= removed_in_hunk:
                 raise ValueError(f"Invalid context in {name}")
-            keep[start] = f"@@ -{a},{int(b)-1} +{c},{int(d)-1} @@{rest}\n"
-            removed.add(name)
+            keep[start] = f"@@ -{a},{int(b)-removed_in_hunk} +{c},{int(d)-removed_in_hunk} @@{rest}\n"
+            removed.add((name,line))
             continue
         keep.append(line)
     return "".join(keep)

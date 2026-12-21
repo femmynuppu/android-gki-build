@@ -44,7 +44,12 @@ def susfs():
         patch = replace_once(patch, "@@ -70,6 +70,9 @@\n #include <linux/rseq.h>\n #include <linux/ksm.h>\n #include <linux/dma-buf.h>\n",
                              "@@ -69,6 +69,9 @@\n #include <linux/user_events.h>\n #include <linux/rseq.h>\n #include <linux/ksm.h>\n")
     file.write_text(patch)
-    subprocess.run(["git", "apply", str(compat)], check=True)
+    # ACK renamed the page counter before adopting the new iterator.
+    # Adjust only the unchanged context around the upstream hunk.
+    compat_text = compat.read_text()
+    if "if (!vma_data_pages(vma))" in Path("fs/proc/task_mmu.c").read_text():
+        compat_text = replace_once(compat_text, " \tif (!vma_pages(vma))\n", " \tif (!vma_data_pages(vma))\n")
+    subprocess.run(["git", "apply", "-"], text=True, input=compat_text, check=True)
 
 
 def bbr():

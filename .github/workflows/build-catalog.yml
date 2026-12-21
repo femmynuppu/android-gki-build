@@ -16,7 +16,7 @@ on:
         default: latest
         required: true
       selection:
-        description: "Optional exact sources, separated by commas. Overrides series and release, e.g. android13-5.15@2025-12."
+        description: "Exact sources (optional). Use comma-separated codes such as android13-5.15@2025-12 to override the other fields."
         type: string
         required: false
       mode:

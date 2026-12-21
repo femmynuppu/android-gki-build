@@ -317,6 +317,9 @@ def build_index(
         links = artifact_links(report) if report else {}
         features, flag_details = feature_summary(report)
         image = report.get("image", {}) if report else {}
+        config = report.get("config", {}) if report else {}
+        if not isinstance(config, dict):
+            config = {}
         run = report.get("run", {}) if report else {}
         steps = report.get("steps", {}) if report else {}
         failed_steps = [name for name, outcome in steps.items()
@@ -336,6 +339,11 @@ def build_index(
                 "bytes": image.get("bytes"),
             } if isinstance(image, dict) else {},
             "features": flag_details,
+            "defaults": {
+                "tcp": str(config.get("DEFAULT_TCP_CONG") or "").strip('"') or None,
+                "zram": str(config.get("ZRAM_DEF_COMP") or "").strip('"') or None,
+                "page_kib": image.get("page_kib") if isinstance(image, dict) else None,
+            },
             "enabled_features": features,
             "build_flags": image.get("flags") if isinstance(image, dict) else None,
             "steps": steps if isinstance(steps, dict) else {},
@@ -382,61 +390,64 @@ def build_index(
 
 
 def render(index: dict[str, object]) -> str:
-    lines = ["# Android GKI batch build summary", ""]
     counts = index["counts"]
-    lines += [
-        f"**Result:** {counts['succeeded']} of {counts['total']} targets succeeded; "
-        f"{counts['failed_or_invalid']} failed or invalid and {counts['missing']} missing.",
-        "",
-    ]
+    lines = ["# Android GKI build results", "",
+             f"**{counts['succeeded']} of {counts['total']} targets succeeded.** "
+             f"{counts['failed_or_invalid']} failed or returned invalid results. "
+             f"{counts['missing']} reports are missing.", ""]
     run = index.get("run", {})
     if isinstance(run, dict) and run.get("url"):
-        lines += [f"[GitHub Actions run {clean_text(run.get('run_id'))}]({run['url']})", ""]
-    lines += [
-        "| Target | Android | Kernel family | Sublevel | Source patch | Revision | Code | Full profile | Result | Attempt | Enabled features | Build flags | Downloads |",
-        "|---|---|---|---:|---|---|---|---|---|---:|---|---|---|",
-    ]
+        lines.extend([f"[Open run {clean_text(run.get('run_id'))}]({run['url']})", ""])
+    lines += ["## Packages", "",
+              "| Android and Linux | Google source | Result | Attempt | Files |",
+              "|---|---|---|---:|---|"]
     for item in index["targets"]:
         row = item["matrix"]
         downloads = []
         for name, artifact in item["artifacts"].items():
-            downloads.append(f"[{clean_text(name)}]({artifact['url']})")
-        target_run = item.get("run", {})
-        if isinstance(target_run, dict) and target_run.get("url"):
-            downloads.append(f"[Run/report]({item['run']['url']})")
+            if item["result"] == "Succeeded" or name == "Rejects":
+                downloads.append(f"[{clean_text(name)}]({artifact['url']})")
         lines.append("| " + " | ".join((
-            code(row["target"]), clean_text(row["android"]), code(row["family"]), code(row["sub"]),
-            code(row["patch"]), code(row["revision"] or "default"), code(row["code"]),
-            "Yes" if row["full"] else "No", clean_text(item["result"]),
-            clean_text(item["attempt"]), clean_text(item["enabled_features"]),
-            code(item["build_flags"]) if item["build_flags"] else "N/A",
-            " · ".join(downloads) if downloads else "N/A",
+            code(row["target"]), code(row["patch"]), clean_text(item["result"]),
+            clean_text(item["attempt"]), " · ".join(downloads) or "See job log",
         )) + " |")
-    lines += ["", "## Feature flags", "", "`full` selects the Android 16 6.12.38 KMI bypass profile. Requested per-build features are listed in the target table.", ""]
-    lines += ["| Target | full | Requested feature results |", "|---|---|---|"]
+
+    lines += ["", "## Compiled features", "",
+              "Each entry comes from the final configuration. Check the individual specifications "
+              "for the requested switches, source revisions, compiler settings and test results.", ""]
+    columns = ("SUSFS", "NoMount", "VPNHide", "ZRAM", "BBR", "Baseband Guard")
+    lines += ["| Source | SUSFS | NoMount | VPNHide | ZRAM | BBR | BBG |", "|---|---|---|---|---|---|---|"]
     for item in index["targets"]:
-        flags = item["features"]
-        if flags:
-            detail = ", ".join(
-                f"{clean_text(name)}: {'on' if value.get('requested') is True else clean_text(value.get('requested'))} ({clean_text(value.get('result'))})"
-                for name, value in flags.items() if isinstance(value, dict)
-            ) or "none"
-        else:
-            detail = "N/A"
-        lines.append(f"| {code(item['matrix']['target'])} | {'Yes' if item['matrix']['full'] else 'No'} | {detail} |")
+        values = [item["features"].get(name, {}).get("result") for name in columns]
+        lines.append("| " + code(item["matrix"]["code"]) + " | " + " | ".join(clean_text(x) for x in values) + " |")
+    lines += ["", "## Kernel defaults", "", "A compiled feature may be available without being the default.",
+              "", "| Source | TCP | ZRAM | Page size | QEMU radio tests |", "|---|---|---|---|---|"]
+    for item in index["targets"]:
+        conf = item["defaults"]
+        size = conf.get("page_kib")
+        lines.append("| " + " | ".join((code(item["matrix"]["code"]), code(conf.get("tcp")),
+                     code(conf.get("zram")), (str(size) + " KiB" if size else "N/A"),
+                     clean_text(item["steps"].get("radio_check", "Not run")))) + " |")
+
     issues = []
+    retry = []
     for item in index["targets"]:
+        label = item["matrix"]["code"]
+        if item["result"] != "Succeeded":
+            retry.append(label)
         for error in item["errors"]:
-            issues.append(f"{item['matrix']['target']}: {error}")
+            issues.append(f"{label} - {error}")
         if item["result"] in ("Failed", "Cancelled"):
-            failed_steps = item.get("failed_steps", [])
-            detail = ", ".join(failed_steps) if failed_steps else "No failed step was identified in the report"
-            issues.append(f"{item['matrix']['target']}: build {item['result'].lower()}; {detail}")
+            detail = ", ".join(item.get("failed_steps", [])) or "Check the job log"
+            issues.append(f"{label} - {item['result']}. {detail}")
     issues.extend(index["scan_errors"])
     if issues:
-        lines += ["", "## Issues", ""]
+        lines.extend(["", "## Jobs to inspect", ""])
         lines.extend("- " + clean_text(issue) for issue in issues)
-    lines += ["", "Per-target artifact URLs above are preserved from the original build specifications.", ""]
+    if retry:
+        lines.extend(["", "Copy these source codes into **Exact sources** to retry only affected targets.", "",
+                      "```text", ",".join(retry), "```"])
+    lines += ["", "The JSON index includes full build flags, image hashes and links to the original artifacts.", ""]
     return "\n".join(lines)
 
 

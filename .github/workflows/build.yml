@@ -678,9 +678,9 @@ jobs:
           fi
 
           if [[ "${{ inputs.android_version }}" == "android15" && "${{ inputs.kernel_version }}" == "6.6" ]]; then
-            if [[ "$CURRENT_SUB" -le 30 ]] && ! grep -qF 'last_vma_end = vma->vm_end;' fs/proc/task_mmu.c; then
-              echo "临时调整 Android 15 6.6 task_mmu.c 上下文"
-              sed -i '/smap_gather_stats(vma, &mss, last_vma_end);/a\last_vma_end = vma->vm_end;' fs/proc/task_mmu.c
+            if grep -qE 'if \(vma->vm_end > last_vma_end\)$' fs/proc/task_mmu.c; then
+              echo "Apply Linux 6d065f507d82 to the original 6.6 smaps iterator"
+              git apply "$GITHUB_WORKSPACE/patches/6.6-smaps-rollup.patch"
             fi
             if [[ "$CURRENT_SUB" -le 92 ]] && ! grep -qF '#include <linux/dma-buf.h>' fs/proc/base.c; then
               echo "临时调整 Android 15 6.6 base.c 上下文"

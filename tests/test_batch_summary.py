@@ -66,6 +66,7 @@ class BatchSummary(unittest.TestCase):
                 {"name": "ZRAM", "requested": target["full"], "state": "Module" if target["full"] else "Not selected"},
             ],
             "steps": {"compile": "success"},
+            "config": {"DEFAULT_TCP_CONG": '"cubic"', "ZRAM_DEF_COMP": '"lzo"'},
             "artifacts": {
                 "AnyKernel3": {"id": "98001", "url": "https://github.com/owner/repo/actions/runs/7451/artifacts/98001", "sha256": "c" * 64},
             },
@@ -97,11 +98,13 @@ class BatchSummary(unittest.TestCase):
         self.assertFalse(index["failed"])
         self.assertEqual(index["counts"]["succeeded"], 2)
         self.assertEqual([item["result"] for item in index["targets"]], ["Succeeded", "Succeeded"])
-        self.assertIn("| Full profile |", markdown)
+        self.assertIn("| QEMU radio tests |", markdown)
         self.assertIn("android16-6.12.38", markdown)
         self.assertIn("[AnyKernel3](https://github.com/owner/repo/actions/runs/7451/artifacts/98001)", markdown)
         self.assertIn("ZRAM", markdown)
-        self.assertIn("Yes", markdown)
+        self.assertIn("cubic", markdown)
+        self.assertIn("lzo", markdown)
+        self.assertEqual(index["targets"][0]["defaults"]["tcp"], "cubic")
         self.assertTrue((self.output / "SUMMARY.md").is_file())
         saved = json.loads((self.output / "index.json").read_text())
         self.assertEqual(saved["targets"][0]["artifacts"]["AnyKernel3"]["url"],
@@ -118,6 +121,8 @@ class BatchSummary(unittest.TestCase):
         entry = index["targets"][0]
         self.assertEqual(entry["result"], "Failed")
         self.assertEqual(entry["attempt"], 2)
+        self.assertNotIn("[AnyKernel3]", summary.render(index))
+        self.assertIn(target["code"], summary.render(index))
         self.assertEqual([attempt["attempt"] for attempt in entry["attempts"]], [1, 2])
         self.assertTrue(index["failed"])
 
