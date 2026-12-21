@@ -52,6 +52,14 @@ on:
         default: "Sun Dec 01 08:10:00 UTC 2024"
 
       # ==================== 功能开关 ====================
+      catalog:
+        required: false
+        type: boolean
+        default: false
+      use_bbr:
+        required: false
+        type: boolean
+        default: true
       use_zram:
         required: true
         type: boolean
@@ -115,7 +123,8 @@ jobs:
       GKI_61238: ${{ inputs.android_version == 'android16' && inputs.kernel_version == '6.12' && inputs.sub_level == '38' && inputs.os_patch_level == '2025-09' }}
       CCACHE_NOHASHDIR: "true"
       CCACHE_HARDLINK: "true"
-      ATTEMPT_SUFFIX: ${{ github.workflow == 'Build Android GKI' && github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
+      SOURCE_SUFFIX: ${{ inputs.catalog && format('-{0}', inputs.os_patch_level) || '' }}
+      ATTEMPT_SUFFIX: ${{ github.run_attempt != '1' && format('-attempt-{0}', github.run_attempt) || '' }}
 
     steps:
       # ==================== Build Configuration Summary ====================
@@ -138,11 +147,11 @@ jobs:
           for key, pattern in patterns.items():
               if not re.fullmatch(pattern, inputs.get(key, "")):
                   raise SystemExit(f"Invalid build field {key}")
-          families = {"android12": "5.10", "android13": "5.15", "android14": "6.1",
-                      "android15": "6.6", "android16": "6.12"}
-          if families.get(inputs["android_version"]) != inputs["kernel_version"]:
+          families = {"android12": {"5.10"}, "android13": {"5.10","5.15"}, "android14": {"5.15","6.1"},
+                      "android15": {"6.6"}, "android16": {"6.12"}}
+          if inputs["kernel_version"] not in families.get(inputs["android_version"], set()):
               raise SystemExit("Choose a supported Android and Linux pair in Build Android GKI.")
-          if (inputs["sub_level"] == "X") != (inputs["os_patch_level"] == "lts"):
+          if inputs["sub_level"] == "X" and inputs["os_patch_level"] != "lts":
               raise SystemExit("Select X and lts together, or enter a numeric sublevel and a source month.")
           if any(c in inputs.get("build_time", "") for c in "\r\n"):
               raise SystemExit("Expected a single build timestamp")
@@ -214,7 +223,7 @@ jobs:
           EOF
 
           mkdir -p "$GITHUB_WORKSPACE/git-repo"
-          curl -L https://storage.googleapis.com/git-repo-downloads/repo -o "$GITHUB_WORKSPACE/git-repo/repo"
+          curl -fsSL --retry 4 https://storage.googleapis.com/git-repo-downloads/repo -o "$GITHUB_WORKSPACE/git-repo/repo"
           chmod 0755 "$GITHUB_WORKSPACE/git-repo/repo"
           echo "$GITHUB_WORKSPACE/git-repo" >> "$GITHUB_PATH"
           echo "REPO=$GITHUB_WORKSPACE/git-repo/repo" >> $GITHUB_ENV
@@ -363,11 +372,12 @@ jobs:
         id: sources
         working-directory: ${{ env.KERNEL_ROOT }}
         run: |
-          # Clone GCC toolchain (for 5.x kernels)
-          if [ "$GKI_61238" != true ]; then
-            git clone https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-gnu-6.4.1.git gcc
+          if [ "${{ inputs.catalog }}" = true ] && [ "$GKI_61238" != true ]; then
+            python3 -B "$GITHUB_WORKSPACE/scripts/sync_google.py" --repo "$REPO" \
+              --android "${{ inputs.android_version }}" --family "${{ inputs.kernel_version }}" \
+              --sub "${{ inputs.sub_level }}" --patch "${{ inputs.os_patch_level }}"
+            exit 0
           fi
-
           FORMATTED_BRANCH="${{ inputs.android_version }}-${{ inputs.kernel_version }}-${{ inputs.os_patch_level }}"
           echo "Initializing repo, branch: common-${FORMATTED_BRANCH}"
 
@@ -398,6 +408,7 @@ jobs:
       # ==================== Apply Stock Defconfig Camouflage ====================
       - name: Apply Stock Defconfig Camouflage
         id: stock_config
+        if: ${{ !inputs.catalog }}
         run: |
           STOCK_SRC="$GITHUB_WORKSPACE/config/stock_defconfig"
           STOCK_DST="$KERNEL_ROOT/common/arch/arm64/configs/stock_defconfig"
@@ -1143,7 +1154,7 @@ jobs:
       # ==================== Backup Original defconfig ====================
       - name: Backup Original defconfig
         id: defconfig_backup
-        if: env.GKI_61238 != 'true'
+        if: env.GKI_61238 != 'true' && !inputs.catalog
         run: cp "$DEFCONFIG" "$DEFCONFIG.orig"
 
       - name: Integrate Droidspaces Support
@@ -1337,7 +1348,8 @@ jobs:
         if: inputs.use_zram
         working-directory: ${{ env.KERNEL_ROOT }}/common
         run: |
-          if [ "$GKI_61238" = true ]; then
+          if [ "${{ inputs.kernel_version }}" = "6.12" ]; then
+            PROFILE="$GITHUB_WORKSPACE/build-helpers/6.12.38"
             python3 "$PROFILE/prepare.py" zram
             set -o pipefail
             bash "$PROFILE/test-zram.sh" "$PWD" | tee "$GITHUB_WORKSPACE/build-evidence/zram-test.txt"
@@ -1429,7 +1441,8 @@ jobs:
         run: |
           CONFIG_FILE="$DEFCONFIG"
 
-          if [ "$GKI_61238" = true ]; then
+          if [ "${{ inputs.kernel_version }}" = "6.12" ]; then
+            PROFILE="$GITHUB_WORKSPACE/build-helpers/6.12.38"
             sed -i '/^CONFIG_ZRAM=/d; /^CONFIG_ZRAM_BACKEND_/d' "$CONFIG_FILE"
             cat "$PROFILE/zram.fragment" >> "$CONFIG_FILE"
             exit 0
@@ -1463,7 +1476,7 @@ jobs:
           fi
 
           # android14/15：从 modules.bzl 移除 zram/zsmalloc 模块声明
-          if [ "${{ inputs.android_version }}" = "android14" ] || [ "${{ inputs.android_version }}" = "android15" ]; then
+          if [ -f "$KERNEL_ROOT/common/modules.bzl" ]; then
             sed -i 's/"drivers\/block\/zram\/zram\.ko",//g; s/"mm\/zsmalloc\.ko",//g' "$KERNEL_ROOT/common/modules.bzl"
           fi
 
@@ -1480,7 +1493,8 @@ jobs:
         working-directory: ${{ env.KERNEL_ROOT }}
         run: |
           bash "$GITHUB_WORKSPACE/build-helpers/checkout-locked-dependency.sh" bbg "$KERNEL_ROOT/Baseband-guard"
-          if [ "$GKI_61238" = true ]; then
+          if [ "${{ inputs.kernel_version }}" = "6.12" ]; then
+            PROFILE="$GITHUB_WORKSPACE/build-helpers/6.12.38"
             # Register another static LSM slot. Otherwise BBG displaces BPF at boot.
             git -C common apply "$PROFILE/bbg-lsm-count.patch"
           fi
@@ -1566,6 +1580,7 @@ jobs:
         run: |
           cat >> "$DEFCONFIG" << 'EOF'
           CONFIG_KSU=y
+          CONFIG_IKCONFIG=y
           CONFIG_TMPFS_XATTR=y
           CONFIG_TMPFS_POSIX_ACL=y
           EOF
@@ -1604,6 +1619,7 @@ jobs:
       # ==================== Configure TCP BBR ====================
       - name: Configure TCP BBR
         id: bbr
+        if: inputs.use_bbr
         run: |
           if [ "$GKI_61238" = true ]; then
             cd "$KERNEL_ROOT/common"
@@ -1666,46 +1682,24 @@ jobs:
             exit 0
           fi
           if [ -f "build/build.sh" ]; then
-            sed -i 's/-dirty//' ./common/scripts/setlocalversion
+            echo "Using the upstream Android kernel release script."
           else
             # 配置 6.1+ 内核
             sed -i '/^[[:space:]]*"protected_exports_list"[[:space:]]*:[[:space:]]*"android\/abi_gki_protected_exports_aarch64",$/d' ./common/BUILD.bazel
             sed -i '/kmi_symbol_list_strict_mode/d' ./common/BUILD.bazel
             rm -rf ./common/android/abi_gki_protected_exports_*
-            sed -i "/stable_scmversion_cmd/s/-maybe-dirty//g" ./build/kernel/kleaf/impl/stamp.bzl
           fi
 
-          # 配置内核名称
-          if [ -n "$RELEASE_INPUT" ]; then
+          # Only the legacy custom workflow accepts an explicit user label.
+          # Google catalog builds keep the actual source-generated suffix.
+          if [ -n "$RELEASE_INPUT" ] && [ "${{ inputs.catalog }}" != true ]; then
             bash "$GITHUB_WORKSPACE/build-helpers/spoof-kernel-version.sh" "$KERNEL_ROOT/common" "$RELEASE_INPUT"
-          elif [ ! -f "build/build.sh" ]; then
-            cd ./common
-            BID="ab$((RANDOM % 90000000 + 10000000))"
-            GHASH=$(git rev-parse --verify HEAD | cut -c1-13)
-            # 统一内核名称格式：-androidXX-KMI-gHASH-BID-4k
-            case "${{ inputs.android_version }}-${{ inputs.kernel_version }}" in
-              "android14-6.1")  KMI_TAG="android14-11" ;;
-              "android15-6.6")  KMI_TAG="android15-8" ;;
-              "android16-6.12") KMI_TAG="android16-5" ;;
-              *) KMI_TAG="${{ inputs.android_version }}" ;;
-            esac
-
-            if [ "${{ inputs.kernel_version }}" = "6.1" ]; then
-              # 6.1：通过 setlocalversion 注入版本名称（旧格式）
-              KMI_LOCAL="-${KMI_TAG}-g${GHASH}-${BID}-4k"
-              sed -i "\$s|echo \"\$res\"|echo \"${KMI_LOCAL}\"|" ./scripts/setlocalversion 2>/dev/null || true
-              sed -i "/^CONFIG_LOCALVERSION=/ s/=\"[^\"]*\"/=\"${KMI_LOCAL}\"/" ./arch/arm64/configs/gki_defconfig 2>/dev/null || true
-            else
-              # 6.6+：修改 setlocalversion 注入版本名称（新格式，参考 wild_kernel）
-              # 保留 ${KERNELVERSION} 和 ${config_localversion} 由脚本运行时解析
-              SUFFIX="-${KMI_TAG}-g${GHASH}-${BID}"
-              perl -i -0777 -pe 's/(.*)echo "\$\{KERNELVERSION\}\$\{file_localversion\}\$\{config_localversion\}\$\{LOCALVERSION\}\$\{scm_version\}"/$1echo "\$\{KERNELVERSION\}'"${SUFFIX}"'\$\{config_localversion\}"/s' ./scripts/setlocalversion 2>/dev/null || true
-            fi
           fi
 
       # ==================== Set Custom Build Timestamp ====================
       - name: Set Custom Build Timestamp
         id: timestamp
+        if: ${{ !inputs.catalog }}
         env:
           INPUT_TIME: ${{ inputs.build_time }}
         shell: bash
@@ -1753,17 +1747,11 @@ jobs:
         uses: nick-fields/retry@ad984534de44a9489a53aefd81eb77f87c70dc60 # v4.0.0
         with:
           timeout_minutes: 65
-          max_attempts: 3
+          max_attempts: 1
           retry_on: timeout
           command: |
-            echo "::group::构建说明"
-            echo "一般情况下不会出错，除非KSU仓库和SUSFS仓库代码不同。"
-            echo "不要问，不要急，这跟你怎么努力，或者跟我反馈没关系，因为这跟我无关。"
-            echo "等待适配即可，你有能力则自己去SUKISU仓库提交代码，"
-            echo "::endgroup::"
-            
-            echo "当前 KSU 最新提交日期: ${KSU_LATEST_COMMIT_DATE}"
-            echo "当前 SUSFS 最新提交日期: ${SUSFS_LATEST_COMMIT_DATE}"
+            echo "BakaSU source date $KSU_LATEST_COMMIT_DATE"
+            echo "SUSFS source date $SUSFS_LATEST_COMMIT_DATE"
             set -ex
             cd "$KERNEL_ROOT"
 
@@ -1807,6 +1795,9 @@ jobs:
                 LTO_FLAG="--lto=none"
               fi
               PROFILE_FLAGS=""
+              if [ "${{ inputs.catalog }}" = true ] && [ -f build/kernel/kleaf/bazelrc/stamp.bazelrc ]; then
+                PROFILE_FLAGS="--config=stamp"
+              fi
               if [ "$GKI_61238" = true ]; then
                 PROFILE_FLAGS="--config=stamp --notrim --nokmi_symbol_list_strict_mode"
               fi
@@ -1838,6 +1829,7 @@ jobs:
           VERIFY_SUSFS: ${{ inputs.enable_susfs }}
           VERIFY_NOMOUNT: ${{ inputs.add_nomount }}
           VERIFY_VPNHIDE: ${{ inputs.add_vpnhide }}
+          VERIFY_BBR: ${{ inputs.use_bbr }}
           VERIFY_BBG: ${{ inputs.use_bbg }}
           VERIFY_ZRAM: ${{ inputs.use_zram }}
           VERIFY_DROIDSPACES: ${{ inputs.droidspaces != 'off' }}
@@ -1854,6 +1846,7 @@ jobs:
           VERIFY_SUSFS: ${{ inputs.enable_susfs }}
           VERIFY_NOMOUNT: ${{ inputs.add_nomount }}
           VERIFY_VPNHIDE: ${{ inputs.add_vpnhide }}
+          VERIFY_BBR: ${{ inputs.use_bbr }}
           VERIFY_BBG: ${{ inputs.use_bbg }}
           VERIFY_ZRAM: ${{ inputs.use_zram }}
         run: |
@@ -1874,17 +1867,30 @@ jobs:
 
       - name: Boot the complete 6.12.38 profile in an isolated ARM64 guest
         id: boot_check
-        if: env.GKI_61238 == 'true' && inputs.use_bbg && inputs.use_zram && inputs.add_nomount && inputs.add_vpnhide && inputs.enable_susfs
+        if: env.GKI_61238 == 'true' && inputs.use_bbr && inputs.use_bbg && inputs.use_zram && inputs.add_nomount && inputs.add_vpnhide && inputs.enable_susfs
         run: |
           export PATH="/usr/bin:$PATH"
           python3 -B "$PROFILE/boot/smoke.py" "$KERNEL_ROOT/bazel-bin/common/kernel_aarch64/Image" "$GITHUB_WORKSPACE/build-evidence/qemu.log"
 
+      - name: Check the requested features against the compiled ARM64 configuration
+        if: inputs.catalog
+        id: feature_check
+        env:
+          BUILD_STATUS: ${{ job.status }}
+          REPORT_INPUTS: ${{ toJSON(inputs) }}
+          REPORT_STEPS: ${{ toJSON(steps) }}
+        run: |
+          GITHUB_STEP_SUMMARY="$RUNNER_TEMP/check.md" python3 -B build-helpers/build-report.py
+          python3 -B scripts/verify_features.py build-specifications/build-specifications.json
+          cp build-specifications/kernel.config build-evidence/kernel.config
+
       - name: Upload Verified Build Configuration
         id: evidence
-        if: inputs.kernel_version == '5.10' || inputs.kernel_version == '5.15' || env.GKI_61238 == 'true'
+        if: inputs.catalog || inputs.kernel_version == '5.10' || inputs.kernel_version == '5.15' || env.GKI_61238 == 'true'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ inputs.ksu_variant }}_kernel-${{ env.CONFIG }}${{ env.KMI_SUFFIX }}${{ env.ATTEMPT_SUFFIX }}-BuildEvidence
+          name: ${{ inputs.ksu_variant }}_kernel-${{ env.CONFIG }}${{ env.SOURCE_SUFFIX }}${{ env.KMI_SUFFIX }}${{ env.ATTEMPT_SUFFIX }}-BuildEvidence
+          retention-days: ${{ inputs.catalog && 7 || 30 }}
           path: build-evidence/
           if-no-files-found: error
 
@@ -1894,7 +1900,7 @@ jobs:
         run: |
           mkdir -p bootimgs
 
-          if [ "${{ inputs.android_version }}" == "android12" ] || [ "${{ inputs.android_version }}" == "android13" ]; then
+          if [ -f "$KERNEL_ROOT/build/build.sh" ]; then
             SRC_DIR="$KERNEL_ROOT/out/${{ inputs.android_version }}-${{ inputs.kernel_version }}/dist"
           else
             SRC_DIR="$KERNEL_ROOT/bazel-bin/common/kernel_aarch64"
@@ -1959,7 +1965,8 @@ jobs:
         id: installer
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ inputs.ksu_variant }}_kernel-${{ env.CONFIG }}${{ env.KMI_SUFFIX }}${{ env.ATTEMPT_SUFFIX }}-AnyKernel3
+          name: ${{ inputs.ksu_variant }}_kernel-${{ env.CONFIG }}${{ env.SOURCE_SUFFIX }}${{ env.KMI_SUFFIX }}${{ env.ATTEMPT_SUFFIX }}-AnyKernel3
+          retention-days: ${{ inputs.catalog && 7 || 30 }}
           path: ${{ env.ANYKERNEL3 }}/
           if-no-files-found: error
           compression-level: 0
@@ -1970,7 +1977,8 @@ jobs:
         if: always() && env.REJ_COUNT > 0
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ${{ inputs.ksu_variant }}_kernel-${{ env.CONFIG }}${{ env.ATTEMPT_SUFFIX }}-Rejects
+          name: ${{ inputs.ksu_variant }}_kernel-${{ env.CONFIG }}${{ env.SOURCE_SUFFIX }}${{ env.ATTEMPT_SUFFIX }}-Rejects
+          retention-days: ${{ inputs.catalog && 7 || 30 }}
           path: patch-rejects/
           if-no-files-found: ignore
           compression-level: 9

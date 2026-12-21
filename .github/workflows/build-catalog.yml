@@ -1,0 +1,143 @@
+name: Build Google GKI releases
+run-name: GKI catalog · ${{ inputs.family }} · ${{ inputs.release }} · ${{ inputs.mode }} · ${{ github.ref_name }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      family:
+        description: Linux series. Select all to include every Android branch.
+        type: choice
+        options: [all, "5.10", "5.15", "6.1", "6.6", "6.12"]
+        default: all
+        required: true
+      release:
+        description: "Use latest, lts, all, a source month (YYYY-MM) or a Linux version."
+        type: string
+        default: latest
+        required: true
+      selection:
+        description: "Optional exact sources, separated by commas. Overrides series and release, e.g. android13-5.15@2025-12."
+        type: string
+        required: false
+      mode:
+        description: "Plan checks the selection. Build compiles and checks the packages."
+        type: choice
+        options: [plan, build]
+        default: plan
+        required: true
+      susfs:
+        description: Integrate SUSFS
+        type: boolean
+        default: true
+      nomount:
+        description: Include NoMount
+        type: boolean
+        default: true
+      vpnhide:
+        description: Include VPNHide
+        type: boolean
+        default: true
+      zram:
+        description: Enable additional ZRAM compressors
+        type: boolean
+        default: true
+      bbr:
+        description: Request TCP BBR and fair queueing
+        type: boolean
+        default: true
+      bbg:
+        description: Include Baseband Guard
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Resolve Google source branches
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate the release and feature list
+        id: plan
+        env:
+          REQUEST: ${{ toJSON(inputs) }}
+        run: |
+          python3 -B - <<'PY'
+          import json, os, sys
+          sys.path.insert(0,"scripts")
+          import batch_plan
+          request=json.loads(os.environ["REQUEST"])
+          enabled=",".join(key for key in batch_plan.FEATURES if request[key] is True) or "none"
+          argv=["--family",request["family"],"--release",request["release"],"--mode",request["mode"],"--features",enabled]
+          if request.get("selection","").strip():
+              argv+=["--selection",request["selection"]]
+          raise SystemExit(batch_plan.main(argv))
+          PY
+
+  build:
+    name: ${{ matrix.target }} · ${{ matrix.patch }}
+    needs: plan
+    if: inputs.mode == 'build'
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    uses: ./.github/workflows/build.yml
+    with:
+      android_version: ${{ matrix.android }}
+      kernel_version: ${{ matrix.family }}
+      sub_level: ${{ matrix.sub }}
+      os_patch_level: ${{ matrix.patch }}
+      revision: ${{ matrix.revision }}
+      ksu_variant: BakaSU
+      ksu_branch: ""
+      version: ""
+      build_time: "N"
+      use_zram: ${{ inputs.zram }}
+      use_bbg: ${{ inputs.bbg }}
+      use_bbr: ${{ inputs.bbr }}
+      enable_susfs: ${{ inputs.susfs }}
+      add_nomount: ${{ inputs.nomount }}
+      add_vpnhide: ${{ inputs.vpnhide }}
+      catalog: true
+
+  results:
+    name: Compare packages and list failed targets
+    if: ${{ !cancelled() && inputs.mode == 'build' && needs.plan.result == 'success' }}
+    needs: [plan, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Download each target's specifications
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: Specifications-*
+          path: reports
+      - name: Compare the matrix with the original reports
+        if: always()
+        env:
+          MATRIX: ${{ needs.plan.outputs.matrix }}
+        run: |
+          mkdir -p reports
+          printf '%s\n' "$MATRIX" > matrix.json
+          python3 -B scripts/batch_summary.py --target-matrix matrix.json --reports reports --out results
+      - name: Keep the English summary and JSON catalog even on partial failure
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: GKI-results-${{ github.run_id }}-attempt-${{ github.run_attempt }}
+          path: results/
+          if-no-files-found: error

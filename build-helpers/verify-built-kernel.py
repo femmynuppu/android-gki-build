@@ -19,8 +19,10 @@ def verify(root: Path, image: Path, output: Path) -> None:
         raise ValueError(f"expected one compiled ARM64 config, found {len(candidates)}")
     config = candidates[0]
     lines = set(config.read_text().splitlines())
-    required = ["CONFIG_KSU=y", "CONFIG_TCP_CONG_BBR=y", "CONFIG_DEFAULT_BBR=y",
-                'CONFIG_DEFAULT_TCP_CONG="bbr"', "CONFIG_NET_SCH_FQ=y"]
+    required = ["CONFIG_KSU=y"]
+    if os.getenv("VERIFY_BBR", "true") == "true":
+        required += ["CONFIG_TCP_CONG_BBR=y", "CONFIG_DEFAULT_BBR=y",
+                     'CONFIG_DEFAULT_TCP_CONG="bbr"', "CONFIG_NET_SCH_FQ=y"]
     features = {
         "SUSFS": ["CONFIG_KSU_SUSFS=y"],
         "NOMOUNT": ["CONFIG_NOMOUNT=y"],

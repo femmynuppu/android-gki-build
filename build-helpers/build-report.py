@@ -23,7 +23,7 @@ FEATURES = [
     ("ZRAM writeback", None, "ZRAM_WRITEBACK"),
     ("ZRAM recompression", None, "ZRAM_MULTI_COMP"),
     ("ZSMALLOC", None, "ZSMALLOC"),
-    ("BBR", None, "TCP_CONG_BBR"),
+    ("BBR", "use_bbr", "TCP_CONG_BBR"),
     ("BBRv3", None, "TCP_CONG_BBR3"),
     ("Fair queueing", None, "NET_SCH_FQ"),
     ("Re-Kernel", "use_rekernel", "REKERNEL"),
@@ -49,6 +49,7 @@ CHECKS = {
     "postcheck": "Post-build patch check", "legacy_check": "Legacy kernel verification",
     "kmi_check": "KMI profile and configuration", "radio_check": "QEMU radio modules",
     "boot_check": "QEMU features and boot", "package": "AnyKernel3 staging and installer checks",
+    "feature_check": "Compare requested features against the compiled configuration",
     "installer": "AnyKernel3 upload", "evidence": "Evidence upload",
 }
 DETAIL_FLAGS = (

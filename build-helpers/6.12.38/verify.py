@@ -49,9 +49,10 @@ KMI_REQUIRED = [
 
 def verify_config(config):
     lines = set(config.splitlines())
-    required = ["CONFIG_ARM64=y", "CONFIG_ARM64_4K_PAGES=y", "CONFIG_KSU=y",
-                "CONFIG_IKCONFIG=y", 'CONFIG_DEFAULT_TCP_CONG="bbr3"']
-    required += (HERE / "bbr.fragment").read_text().splitlines()
+    required = ["CONFIG_ARM64=y", "CONFIG_ARM64_4K_PAGES=y", "CONFIG_KSU=y", "CONFIG_IKCONFIG=y"]
+    if os.getenv("VERIFY_BBR", "true") == "true":
+        required += ['CONFIG_DEFAULT_TCP_CONG="bbr3"']
+        required += (HERE / "bbr.fragment").read_text().splitlines()
     options = {"SUSFS": ["CONFIG_KSU_SUSFS=y"], "BBG": ["CONFIG_BBG=y", "CONFIG_BPF_LSM=y", "CONFIG_SECURITY_SELINUX=y"],
                "NOMOUNT": ["CONFIG_NOMOUNT=y"],
                "VPNHIDE": ["CONFIG_VPNHIDE=y", "CONFIG_VPNHIDE_FS_HIDING=y"],
