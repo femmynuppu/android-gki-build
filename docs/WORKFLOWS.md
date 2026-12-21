@@ -16,6 +16,8 @@
 
 A job name includes the Android branch, sublevel and source month. Archive names distinguish subsequent attempts. If one target fails, other kernels continue. In a partially successful run, use the individual job result and its matching artifacts.
 
+The source preparation step checks for specific older APIs before applying the Linux stable [5.10 socket change](https://github.com/gregkh/linux/commit/aa400ccadf5961154bc62d15b474eed8818d60bd) or the [6.6 memory accounting fix](https://github.com/torvalds/linux/commit/6d065f507d82307d6161ac75c025111fb8b08a46). These upstream maintenance changes are part of the custom build. Google’s original commit identifies the starting source.
+
 ### Why the jobs are separate
 
 [BakaSU’s manager workflow](https://github.com/Baka-SU/BakaSU/blob/fa2d5e6d9b12ad1afea5e3c36463aca3ef6b42cd/.github/workflows/build-manager.yml) separates target builds from packaging. Its [LKM matrix](https://github.com/Baka-SU/BakaSU/blob/fa2d5e6d9b12ad1afea5e3c36463aca3ef6b42cd/.github/workflows/build-lkm.yml) targets multiple kernel interfaces and architectures. This project builds complete ARM64 images, so the unit of work is one Google source release.

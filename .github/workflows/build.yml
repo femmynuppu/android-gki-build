@@ -253,8 +253,14 @@ jobs:
       - name: Install Build Dependencies
         id: dependencies
         run: |
-          sudo apt-get update
-          sudo apt-get install -y ccache python3 git curl build-essential libssl-dev bison flex libelf-dev dwarves
+          # These packages come from Ubuntu. Unrelated vendor feeds can be
+          # unavailable on a hosted runner, even when the Ubuntu archive is fine.
+          apt_options=(-o Acquire::Retries=4)
+          if [ -s /etc/apt/sources.list.d/ubuntu.sources ]; then
+            apt_options+=(-o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=-)
+          fi
+          sudo apt-get "${apt_options[@]}" update
+          sudo apt-get "${apt_options[@]}" install -y ccache python3 git curl build-essential libssl-dev bison flex libelf-dev dwarves
 
       # ==================== Configure ccache ====================
       - name: Configure ccache
@@ -481,6 +487,17 @@ jobs:
           fi
           echo "ACTUAL_SUBLEVEL=$ACTUAL_SUBLEVEL" >> $GITHUB_ENV
           echo "Actual Sublevel: $ACTUAL_SUBLEVEL"
+
+      - name: Align older 5.10 networking sources with Linux stable
+        id: net_api
+        if: inputs.catalog && inputs.kernel_version == '5.10'
+        working-directory: ${{ env.KERNEL_ROOT }}/common
+        run: |
+          if grep -q 'register_gifconf' net/core/dev_ioctl.c; then
+            git apply --check "$GITHUB_WORKSPACE/patches/5.10-gifconf.patch"
+            git apply "$GITHUB_WORKSPACE/patches/5.10-gifconf.patch"
+            echo "Applied Linux stable aa400ccadf59 to the older socket API."
+          fi
 
       - name: Check the memory management API in the selected Google tree
         id: vm_api
