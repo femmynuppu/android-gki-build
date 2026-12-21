@@ -1162,6 +1162,9 @@ jobs:
         working-directory: ${{ env.KERNEL_ROOT }}/common
         run: |
           bash "${{ github.workspace }}/build-helpers/inject-vpnhide.sh" "$PWD" "${{ inputs.android_version }}-${{ inputs.kernel_version }}" "$DEFCONFIG"
+          if [ "${{ inputs.catalog }}" = true ] && [ -d "$VPNHIDE_SRC/builtin/scripts" ]; then
+            echo "Catalog source selected a KMI-aware integration script."
+          fi
       - name: Clone Droidspaces Patches
         id: droidspaces_sources
         if: inputs.droidspaces != 'off'
