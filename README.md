@@ -1,61 +1,58 @@
-[![Android GKI Build. ARM64 kernels for Android 12 to 16.](web/media/banner.png)](https://femmynuppu.github.io/android-gki-build/)
+<a href="https://femmynuppu.github.io/android-gki-build/">
+  <picture>
+    <source media="(prefers-reduced-motion: no-preference)" srcset="https://raw.githubusercontent.com/femmynuppu/android-gki-build/main/web/media/catalog-banner.webp">
+    <img width="100%" alt="Android GKI Build. ARM64 kernels for Linux 5.10 through 6.12." src="https://raw.githubusercontent.com/femmynuppu/android-gki-build/main/web/media/catalog-banner.png">
+  </picture>
+</a>
 
 # Android GKI Build
 
-**[Choose a kernel](https://femmynuppu.github.io/android-gki-build/#targets)** · [Download the latest package](https://femmynuppu.github.io/android-gki-build/#downloads) · [Open GitHub Actions](https://github.com/femmynuppu/android-gki-build/actions/workflows/manual-6.12.38.yml)
+**[Configure a kernel](https://femmynuppu.github.io/android-gki-build/#targets)** · [Find an installer](https://femmynuppu.github.io/android-gki-build/#downloads) · [Run a workflow](https://github.com/femmynuppu/android-gki-build/actions/workflows/build-catalog.yml)
 
-Build an ARM64 Generic Kernel Image with BakaSU and SUSFS. GitHub Actions packages the kernel as an AnyKernel3 ZIP. A separate runner downloads the files and compares their SHA-256 digests, kernel configuration and build reports.
+Build an ARM64 Generic Kernel Image from a Google Android kernel branch. Select a monthly release or LTS snapshot, choose the features and download the AnyKernel3 ZIP with its build report.
 
-## Run a build
-
-Open [Build Android GKI](https://github.com/femmynuppu/android-gki-build/actions/workflows/manual-6.12.38.yml) and select **Run workflow** on `main`. Keep `android16-6.12.38` or choose another [preset](config/build-targets.json). Use `plan` to check the inputs, or `build` to compile and verify the ZIPs. If you lack write access, fork the project and enable Actions in your fork.
-
-For other source months or feature combinations, use the [custom workflow](https://github.com/femmynuppu/android-gki-build/actions/workflows/kernel-custom.yml). For an unmodified AOSP Image, [build locally on Linux](docs/STOCK-GKI.md).
-
-You can also start the same job from a terminal with Python 3.10 or later and an authenticated [GitHub CLI](https://cli.github.com/).
-
-```sh
-git clone https://github.com/femmynuppu/android-gki-build.git
-cd android-gki-build
-python3 scripts/build-manual.py --download ./out
-```
-
-The script follows the run it started and checks each ZIP against GitHub's SHA-256 digest. It saves the files under `out/run-<id>/`. If you use a fork, clone your fork instead or pass `--repo OWNER/REPO`. The [manual build guide](docs/MANUAL-BUILD.md) covers custom inputs and downloads from earlier runs.
-
-### What the 6.12.38 profile changes
-
-The [preset](.github/workflows/manual-6.12.38.yml) targets **ARM64, 4 KiB pages and KMI `android16-5`**. It includes BakaSU, SUSFS, NoMount, VPNHide and Baseband Guard. It uses BBRv3 for TCP congestion control and LZ4KD as the default ZRAM compressor. See the [source revisions](config/upstream-lock-6.12.38.json) for the exact inputs.
-
-The KMI Bypass profile relaxes symbol export restrictions and allows a limited set of radio symbol version exceptions. Its [QEMU tests](build-helpers/6.12.38/boot/) load 27 reference modules, exchange Wi-Fi traffic between virtual interfaces, register a virtual Bluetooth controller and query the NFC device list. They cannot verify your phone's vendor drivers, Wi-Fi reception, Bluetooth pairing or NFC reader.
-
-Check the ROM, kernel interface and page size before installing. A 16 KiB device needs a different build. Keep the original boot image and a recovery method.
-
-## Read a completed run
-
-Open the [run history](https://github.com/femmynuppu/android-gki-build/actions) and choose a build. The English summary shows the kernel release, compiler, source commits, compiled options, test results and warnings. Compare the Image SHA-256 values when two packages share the same release string.
-
-| Artifact | What to do with it |
+| Linux | Google Android kernel branches |
 | --- | --- |
-| **AnyKernel3** | Keep the ZIP intact for installation. |
-| **Specifications** | Read the Markdown report or compare runs using JSON. The archive includes the final configuration when available. |
-| **BuildEvidence** | Inspect the verification files. The 6.12.38 profile includes the manifest, module symbol table and QEMU logs. |
+| [5.10](https://femmynuppu.github.io/android-gki-build/?series=5.10#targets) | `android12-5.10`, `android13-5.10` |
+| [5.15](https://femmynuppu.github.io/android-gki-build/?series=5.15#targets) | `android13-5.15`, `android14-5.15` |
+| [6.1](https://femmynuppu.github.io/android-gki-build/?series=6.1#targets) | `android14-6.1` |
+| [6.6](https://femmynuppu.github.io/android-gki-build/?series=6.6#targets) | `android15-6.6` |
+| [6.12](https://femmynuppu.github.io/android-gki-build/?series=6.12#targets) | `android16-6.12` |
 
-[How the jobs fit together](docs/WORKFLOWS.md) · [Android and kernel targets](KERNEL-BUILD-OVERVIEW.md) · [Panduan bahasa Indonesia](KERNEL-BUILD-OVERVIEW.md#bahasa-indonesia)
+## Choose the right source
 
-## Preview a stock AOSP build
+Paste your phone’s `uname -r` into the [kernel selector](https://femmynuppu.github.io/android-gki-build/#targets). A Linux version can match more than one branch or month. For example, Google published 5.10.43 for several months. The selector links to the exact [kernel](https://android.googlesource.com/kernel/common/) and [manifest](https://android.googlesource.com/kernel/manifest/) commits.
 
-From the repository root, print the source and build commands without downloading the kernel.
+Select **One release** or **Batch build**. The six switches control SUSFS, NoMount, VPNHide, ZRAM, TCP BBR and Baseband Guard. Each successful catalog job checks the requested features in the compiled configuration. Open its specifications to see the page size, actual release suffix, TCP default and ZRAM compressor.
+
+## Start a build
+
+In [Build Google GKI releases](https://github.com/femmynuppu/android-gki-build/actions/workflows/build-catalog.yml), choose **Run workflow** on `main`. Use `plan` to check your selection. Choose `build` to compile. If you lack write access, fork this repository and enable Actions in your fork.
+
+From a clone, use Python 3.10 or later and an authenticated [GitHub CLI](https://cli.github.com/). These examples preview the entire catalog, then build one source and verify the downloads.
 
 ```sh
-python3 -B gki.py plan --target android16-6.12
+python3 scripts/build-catalog.py --family all --release all --plan --watch
+python3 scripts/build-catalog.py --selection android15-6.6@2026-01 --download ./out
 ```
 
-For a local build, [gki.py](gki.py) checks the Linux host and requires at least 80 GiB free on the output volume. It writes `Image`, `resolved.xml`, `build.json` and `SHA256SUMS` to a new directory. The [stock guide](docs/STOCK-GKI.md) covers all five targets and the offline tests.
+The [manual guide](docs/MANUAL-BUILD.md) covers feature selection, exact months, downloads and retries. The [workflow guide](docs/WORKFLOWS.md) explains the job graph. For an unmodified AOSP Image, use the [local stock builder](docs/STOCK-GKI.md).
 
-## KYRO for Xiaomi 13T
+## Read the results
 
-[KYRO Alpha 11](Kyroo/v2/README.md) is a separate KernelSU module for the Xiaomi 13T (`aristotle`). Its WebUI shows memory use, battery temperature and display refresh rate. The [module ZIP](Kyroo/v2/release/KYRO-13T-v2.0.0-alpha.11.zip) and [source ZIP](Kyroo/v2/release/KYRO-13T-v2.0.0-alpha.11-source.zip) live in the repository. The kernel installer leaves KYRO out.
+| Artifact | What to check |
+| --- | --- |
+| AnyKernel3 | The installer contains the ARM64 Image at the ZIP root. Keep the ZIP intact. |
+| Specifications | Read the English Markdown report, compare JSON files or inspect the final `kernel.config`. |
+| BuildEvidence | Compare the source manifest, configuration, verification results and any QEMU logs. |
+| GKI-results | Find each source, its job result and package links in Markdown or JSON. A failed job keeps its diagnostic entry. |
 
-## Source history and licenses
+**Check the device before flashing.** A successful build cannot confirm that a vendor’s radio, camera or storage modules work on a particular ROM. Compare the Android branch, Linux series, KMI generation and page size. Keep a copy of the original boot image and a recovery method.
 
-This project combines the original stock builder with the kernel workflows from [GKI_KernelSU_SUSFS](https://github.com/femmynuppu/GKI_KernelSU_SUSFS). The [provenance notes](docs/provenance.md) identify the two histories, upstream components and license files.
+[Branch table and Indonesian guide](KERNEL-BUILD-OVERVIEW.md) · [Hardware and KMI limits](docs/MANUAL-BUILD.md#compatibility-limits) · [Report a build problem](https://github.com/femmynuppu/android-gki-build/issues/new?template=kernel-build.yml)
+
+## Related work
+
+[KYRO Alpha 11](Kyroo/v2/README.md) is a separate Xiaomi 13T KernelSU module. Its WebUI shows memory use, battery temperature and display refresh rate. The [module ZIP](Kyroo/v2/release/KYRO-13T-v2.0.0-alpha.11.zip) and [source ZIP](Kyroo/v2/release/KYRO-13T-v2.0.0-alpha.11-source.zip) remain separate from the kernel installer.
+
+The project retains the stock builder and the history of [GKI_KernelSU_SUSFS](https://github.com/femmynuppu/GKI_KernelSU_SUSFS). See [source history and licenses](docs/provenance.md).

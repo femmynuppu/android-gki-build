@@ -3,12 +3,13 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#10110f">
-  <title>Android GKI Build · ARM64 kernels for Android 12 to 16</title>
-  <meta name="description" content="Select an ARM64 kernel, preview the GitHub Actions build, and download AnyKernel3 packages with their build reports.">
-  <meta property="og:title" content="Android GKI Build">
-  <meta property="og:description" content="Build a kernel for Android 12 to 16. Compare source revisions, QEMU results and ZIP checksums.">
-  <meta property="og:image" content="https://femmynuppu.github.io/android-gki-build/media/banner.png">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#101311">
+  <title>Android GKI Build · Linux 5.10 through 6.12</title>
+  <meta name="description" content="Choose an Android kernel branch, a Google release month or LTS, and six kernel options. Build ARM64 packages in GitHub Actions and check their source commits and SHA-256 digests.">
+  <meta property="og:title" content="Android GKI Build · ARM64 kernel catalog">
+  <meta property="og:description" content="Configure Linux 5.10, 5.15, 6.1, 6.6 or 6.12 from a Google Android kernel source.">
+  <meta property="og:image" content="https://femmynuppu.github.io/android-gki-build/media/catalog-banner.png">
   <meta property="og:type" content="website">
   <link rel="icon" href="media/mark.svg" type="image/svg+xml">
   <link rel="preload" href="fonts/space-grotesk.woff2" as="font" type="font/woff2" crossorigin>
@@ -19,121 +20,176 @@
 <body id="top">
   <a class="skip" href="#main">Skip to content</a>
   <svg aria-hidden="true" class="symbols" xmlns="http://www.w3.org/2000/svg">
-    <symbol id="layers" viewBox="0 0 36 36">
-      <path fill="currentColor" d="M18 1 35 10 18 19 1 10zM1 15l17 9 17-9v5l-17 9-17-9zM1 24l17 9 17-9v3L18 36 1 27z"/>
-    </symbol>
+    <symbol id="layers" viewBox="0 0 36 36"><path fill="currentColor" d="M18 1 35 10 18 19 1 10zM1 15l17 9 17-9v5l-17 9-17-9zM1 24l17 9 17-9v3L18 36 1 27z"/></symbol>
     <symbol id="external" viewBox="0 0 24 24"><path d="M5 19 19 5M6 5h13v13"/></symbol>
     <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 5V3H4v13h1"/></symbol>
     <symbol id="reload" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1 7M20 4v6h-6"/></symbol>
-    <symbol id="down" viewBox="0 0 24 24"><path d="M12 3v13m-6-6 6 6 6-6M4 17v4h16v-4"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 3v13m-6-6 6 6 6-6M4 17v4h16v-4"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path d="m7 4 12 8-12 8z"/></symbol>
+    <symbol id="pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14"/></symbol>
+    <symbol id="moon" viewBox="0 0 24 24"><path d="M20 15a9 9 0 0 1-11-11A9 9 0 1 0 20 15Z"/></symbol>
+    <symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></symbol>
   </svg>
-
-  <header class="wrap head">
-    <a class="brand" href="#top" aria-label="Android GKI Build home">
-      <svg aria-hidden="true" viewBox="0 0 36 36"><use href="#layers"/></svg>
-      <span>GKI<span class="slash">/</span>Build</span>
-    </a>
-    <nav aria-label="Main">
-      <a href="#targets">Targets</a>
-      <a href="#downloads">Downloads</a>
-      <a href="https://github.com/femmynuppu/android-gki-build/blob/main/docs/MANUAL-BUILD.md">Build guide</a>
+  <header class="wrap mast">
+    <a class="brand" href="#top" aria-label="Android GKI Build home"><svg width="32" height="32" aria-hidden="true"><use href="#layers"/></svg>GKI<span>/</span>Build</a>
+    <nav aria-label="Project">
+      <a href="#targets">Build</a><a href="#downloads">Downloads</a><a href="#compatibility">Compatibility</a>
+      <a href="https://github.com/femmynuppu/android-gki-build/blob/main/docs/MANUAL-BUILD.md">Guide</a>
     </nav>
-    <div class="head-end">
-      <a class="source" href="https://github.com/femmynuppu/android-gki-build">GitHub<svg class="i" aria-hidden="true"><use href="#external"/></svg></a>
-      <button id="theme" hidden aria-label="Switch to light theme" title="Switch to light theme">
-        <svg viewBox="0 0 24 24" class="i sun" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 1v3m0 16v3M1 12h3m16 0h3M4 4l2 2m12 12 2 2M4 20l2-2M18 6l2-2"/></svg>
-        <svg viewBox="0 0 24 24" class="i moon" aria-hidden="true"><path d="M20 15a9 9 0 0 1-11-11A9 9 0 1 0 20 15Z"/></svg>
-      </button>
+    <div class="end"><a href="https://github.com/femmynuppu/android-gki-build">GitHub<svg class="icon" aria-hidden="true"><use href="#external"/></svg></a>
+      <button id="theme" hidden title="Switch to light theme" aria-label="Switch to light theme"><svg class="icon" aria-hidden="true"><use href="#sun"/></svg></button>
     </div>
   </header>
 
   <main id="main">
-    <section class="wrap hero" aria-labelledby="hero-title">
-      <div class="hero-copy">
-        <div class="eyebrow"><span class="rule"></span>ARM64 kernels for Android 12 to 16</div>
-        <h1 id="hero-title">Android<br><span>GKI</span> Build</h1>
-        <p>Choose a kernel and build it on GitHub Actions. Get the AnyKernel3 ZIP, the source revisions and the test results from the same run.</p>
-        <div class="hero-actions">
-          <a class="button primary" href="#targets">Choose a target</a>
-          <a class="button secondary" href="https://github.com/femmynuppu/android-gki-build/actions/workflows/manual-6.12.38.yml">Open Actions<svg class="i" aria-hidden="true"><use href="#external"/></svg></a>
-        </div>
+    <section class="hero wrap" aria-labelledby="headline">
+      <div class="intro">
+        <p class="eyebrow">Android 12 to 16 <span>/</span> ARM64</p>
+        <h1 id="headline">Android<br><span>GKI</span> Build</h1>
+        <p class="hero-text">Choose a Google kernel release, configure the features you need and build an AnyKernel3 ZIP in GitHub Actions.</p>
+        <div class="actions"><a class="btn primary" href="#targets">Configure a build</a><a class="btn border" href="#downloads">Find a ZIP</a></div>
       </div>
-      <figure class="art">
-        <img src="media/gki.webp" srcset="media/gki-small.webp 768w, media/gki.webp 1536w"
-             sizes="(max-width: 760px) 100vw, (min-width: 1440px) 770px, 55vw"
-             width="1536" height="1024" alt="Exploded view of a silver GKI chip with a lime glass layer and gold contacts." fetchpriority="high">
-        <figcaption><span>GKI</span> Generic Kernel Image</figcaption>
+      <figure class="cover">
+        <img src="media/board.webp" srcset="media/board-small.webp 828w, media/board.webp 1536w" sizes="(max-width: 760px) 100vw, 60vw"
+          width="1536" height="1024" alt="Concept illustration of a phone motherboard. The engraved GKI chip represents Android kernel software." fetchpriority="high">
+        <video id="animation" width="1060" height="790" muted playsinline preload="none" aria-hidden="true" poster="media/package-still.webp" hidden>
+          <source src="media/package-motion-small.mp4" media="(max-width: 760px)" type="video/mp4">
+          <source src="media/package-motion.mp4" type="video/mp4">
+        </video>
+        <figcaption>
+          <span class="mono" id="caption">Generic Kernel Image</span>
+          <button id="motion" hidden><svg class="icon" aria-hidden="true"><use href="#play"/></svg><span>Play animation</span></button>
+        </figcaption>
       </figure>
     </section>
 
-    <section class="wrap runline" aria-label="Latest kernel build">
-      <span class="eyebrow">Latest build</span>
-      <a id="recent" href="https://github.com/femmynuppu/android-gki-build/actions/workflows/manual-6.12.38.yml" aria-live="polite">View build history</a>
-      <a class="subtle" href="#downloads">View packages<svg class="i" aria-hidden="true"><use href="#down"/></svg></a>
-    </section>
+    <div class="wrap family-bar" aria-label="Linux series">
+      <p class="mono">Linux series</p>
+      <div id="families" aria-label="Choose a Linux series"></div>
+      <a id="catalog-count" class="text-link" href="https://github.com/femmynuppu/android-gki-build/blob/main/config/google-releases.json">Google source catalog</a>
+    </div>
 
-    <section class="wrap section" id="targets" aria-labelledby="select-heading">
-      <div class="section-title"><span class="index">01</span><h2 id="select-heading">Build a kernel</h2></div>
-      <p class="lede">Match the Android and Linux versions to your device. Check its kernel interface and page size before you install.</p>
-      <div class="chooser">
-        <div class="choices">
-          <div class="column-guide mono"><span>Android</span><span>Linux</span><span>Source month</span></div>
-          <div id="versions" role="group" aria-label="Kernel targets" aria-busy="true"></div>
-          <p id="version-message" class="notice" role="status">Open GitHub Actions to select a target.</p>
-          <button class="button secondary" id="retry-targets" hidden>Reload targets</button>
-        </div>
-
-        <div class="config" id="config" hidden>
-          <div aria-live="polite" aria-atomic="true">
-            <div class="config-label mono" id="target-label"></div>
-            <h3 id="release"></h3>
-            <p id="target-details"></p>
-          </div>
-          <fieldset>
-            <legend>Choose what the command does</legend>
-            <label><input type="radio" name="mode" value="build" checked><span>Build ZIP</span></label>
-            <label><input type="radio" name="mode" value="plan"><span>Preview plan</span></label>
+    <section id="targets" class="wrap section" aria-labelledby="build-title">
+      <div class="section-head"><h2 id="build-title">Build a kernel</h2>
+        <a class="text-link" href="https://github.com/femmynuppu/android-gki-build/blob/main/docs/MANUAL-BUILD.md">Manual build guide</a>
+      </div>
+      <p class="lede">Start with your kernel release or pick a branch. Google sometimes publishes the same Linux sublevel in more than one month.</p>
+      <div id="catalog-state" class="notice" role="status">Loading Google source revisions…</div>
+      <button id="retry-catalog" class="btn border" hidden>Reload catalog</button>
+      <div class="build" id="builder" hidden>
+        <div class="inputs">
+          <fieldset class="segment" id="scope">
+            <legend class="sr">Build scope</legend>
+            <label><input type="radio" name="scope" value="single" checked><span>One release</span></label>
+            <label><input type="radio" name="scope" value="batch"><span>Batch build</span></label>
           </fieldset>
-          <p class="hint" id="mode-hint">Run from your clone with Python 3.10+ and GitHub CLI. The script checks every download.</p>
-          <div class="cmd">
-            <code id="command"></code>
-            <button type="button" id="copy-command" aria-label="Copy command" title="Copy command"><svg class="i" aria-hidden="true"><use href="#copy"/></svg></button>
+          <form id="detect">
+            <label for="uname">Match a kernel release</label>
+            <div class="search"><input type="text" id="uname" maxlength="145" autocomplete="off" spellcheck="false" aria-describedby="match-info" placeholder="Paste uname -r or a version"><button class="btn border" id="match" type="submit">Match</button></div>
+            <p class="help" id="match-info" role="status">For example, 5.15.194-android13 or 6.6.118. Check the branch and month after matching.</p>
+          </form>
+          <div class="fields">
+            <label>Linux series<select id="family"></select></label>
+            <label id="branch-box">Android branch<select id="branch"></select></label>
+            <label id="version-box">Linux version<select id="version"></select></label>
+            <label id="month-box">Google source<select id="month"></select></label>
+            <label id="range-box" hidden>Release range<select id="range">
+               <option value="latest">Latest month per branch</option>
+               <option value="lts">LTS per branch</option>
+               <option value="all">Every month and LTS</option>
+            </select></label>
           </div>
-          <div class="config-foot"><a class="text-link" href="https://github.com/femmynuppu/android-gki-build/blob/main/docs/MANUAL-BUILD.md#run-from-a-terminal">Terminal setup</a>
-            <span id="copy-result" role="status"></span></div>
+          <p class="help" id="release-note"></p>
+          <div id="batch-preview" hidden><details><summary>Show selected releases</summary><ul id="batch-list"></ul></details></div>
+          <fieldset class="features">
+            <legend>Kernel features</legend>
+            <div class="feature-actions"><button type="button" id="enable-all">Select all</button><button type="button" id="clear-all">Clear all</button></div>
+            <div class="feature-grid">
+              <label><input type="checkbox" value="susfs" checked><span><b>SUSFS</b><small>KernelSU filesystem integration</small></span></label>
+              <label><input type="checkbox" value="nomount" checked><span><b>NoMount</b><small>Virtual filesystem support</small></span></label>
+              <label><input type="checkbox" value="vpnhide" checked><span><b>VPNHide</b><small>VPN interface module</small></span></label>
+              <label><input type="checkbox" value="zram" checked><span><b>ZRAM</b><small>Additional compression codecs</small></span></label>
+              <label><input type="checkbox" value="bbr" checked><span><b>BBR</b><small>TCP congestion control</small></span></label>
+              <label><input type="checkbox" value="bbg" checked><span><b>Baseband Guard</b><small>BBG security module</small></span></label>
+            </div>
+          </fieldset>
+          <p class="help">Unchecked options keep the source defaults. The compiled configuration in the report shows what the kernel includes.</p>
         </div>
+        <aside class="receipt" aria-labelledby="chosen-title">
+          <div aria-live="polite" aria-atomic="true">
+            <div class="mono" id="chosen-label">Selected release</div>
+            <h3 id="chosen-title"></h3>
+            <dl id="facts"></dl>
+            <p class="explain" id="eligibility"></p>
+          </div>
+          <fieldset class="segment" id="mode">
+            <legend class="sr">GitHub Actions run mode</legend>
+            <label><input type="radio" name="mode" value="plan" checked><span>Preview plan</span></label>
+            <label><input type="radio" name="mode" value="build"><span>Build ZIP</span></label>
+          </fieldset>
+          <p class="explain" id="mode-info"></p>
+          <div class="cmd"><code id="command"></code><button id="copy-command" title="Copy command" aria-label="Copy command"><svg class="icon" aria-hidden="true"><use href="#copy"/></svg></button></div>
+          <p class="feedback" id="feedback" role="status"></p>
+          <div class="receipt-links">
+            <button class="text-link" id="share">Copy selection link</button>
+            <button class="text-link" id="export">Save inputs JSON</button>
+          </div>
+          <a class="btn primary" id="open-actions" href="https://github.com/femmynuppu/android-gki-build/actions/workflows/build-catalog.yml">Open GitHub Actions<svg class="icon" aria-hidden="true"><use href="#external"/></svg></a>
+          <p class="explain">The command uses your clone and GitHub CLI. On GitHub, select <strong>Run workflow</strong> and enter the same settings. Opening the form starts no build.</p>
+          <details><summary>Run from a terminal</summary><p>Clone the repository or your fork. Sign in with <code>gh auth login</code>, then run the copied command from the project root using Python 3.10 or later.</p>
+            <a class="text-link" href="https://github.com/femmynuppu/android-gki-build/blob/main/docs/MANUAL-BUILD.md#run-from-a-terminal">See setup and download commands</a>
+          </details>
+        </aside>
       </div>
-      <div class="stock"><span>Need an unmodified AOSP Image?</span><a class="text-link" href="https://github.com/femmynuppu/android-gki-build/blob/main/docs/STOCK-GKI.md">Build stock GKI on Linux</a></div>
+      <div class="stock"><span>Need a stock AOSP Image?</span><a class="text-link" href="https://github.com/femmynuppu/android-gki-build/blob/main/docs/STOCK-GKI.md">Build locally on Linux</a></div>
     </section>
 
-    <section class="wrap section" id="downloads" aria-labelledby="packages-title">
-      <div class="section-title"><span class="index">02</span><h2 id="packages-title">Downloads</h2>
-        <button class="refresh" id="refresh" hidden><svg aria-hidden="true" class="i"><use href="#reload"/></svg>Refresh</button>
+    <section id="downloads" class="wrap section" aria-labelledby="downloads-heading">
+      <div class="section-head">
+        <h2 id="downloads-heading">Kernel downloads</h2>
+        <button id="refresh" class="btn border" hidden><svg aria-hidden="true" class="icon"><use href="#reload"/></svg>Refresh</button>
       </div>
-      <p class="lede">The latest successful preset build on <code>main</code>. Sign in to GitHub for the files. Keep the AnyKernel3 ZIP intact.</p>
+      <p class="lede">Sign in to GitHub to download Actions artifacts. Keep the installer ZIP intact. Check the report for the exact kernel release and compiled features.</p>
+      <div class="runline"><span class="mono">Latest build</span><a id="recent" href="https://github.com/femmynuppu/android-gki-build/actions/workflows/build-catalog.yml">See all runs</a></div>
+      <div class="download-controls" hidden>
+        <label>Filter by series<select id="filter-series"><option value="all">All Linux versions</option></select></label>
+        <label>Search packages<input id="filter-builds" type="search" maxlength="90" placeholder="Version, month, Android or run ID"></label>
+        <button id="clear-search" class="text-link">Reset filters</button>
+      </div>
       <div id="results" aria-busy="true">
-        <p id="result-status" class="notice" role="status">See all preset runs for the original ZIPs.</p>
-        <div id="artifacts"></div>
+        <p id="results-info" class="notice" role="status">Checking the GitHub artifact list…</p>
+        <div id="packages"></div>
+        <button class="btn border" id="more" hidden>Show more packages</button>
       </div>
       <div class="history">
-        <a class="text-link" href="https://github.com/femmynuppu/android-gki-build/actions/workflows/manual-6.12.38.yml">All preset runs</a>
+        <a class="text-link" href="https://github.com/femmynuppu/android-gki-build/actions/workflows/build-catalog.yml">Browse all catalog runs</a>
         <span id="updated" class="mono"></span>
       </div>
     </section>
 
-    <section class="wrap notes" aria-labelledby="hardware-title">
-      <div class="section-title"><span class="index">03</span><h2 id="hardware-title">Before you flash</h2></div>
-      <div class="hardware">
-        <p>The 6.12.38 preset expects <strong>android16-5</strong> and <strong>4 KiB pages</strong>. KMI Bypass relaxes symbol checks. A vendor driver can still fail to load. Keep a copy of your original boot image.</p>
-        <p>QEMU tests virtual Wi-Fi traffic, a Bluetooth controller and an NFC query. Check Wi-Fi reception, Bluetooth pairing and tag reads on your phone.</p>
-        <a class="text-link" href="https://github.com/femmynuppu/android-gki-build/blob/main/docs/MANUAL-BUILD.md#compatibility-limits">Read the compatibility notes</a>
+    <section class="compatibility" id="compatibility" aria-labelledby="compat-title">
+      <div class="wrap">
+        <div class="device">
+          <img src="media/phone.webp" width="2172" height="724" loading="lazy" alt="Illustration of an Android phone with rear cameras and mainboard at the top, a battery in the middle and USB-C on the bottom charging board.">
+          <div><p class="eyebrow">Device checks</p><h2 id="compat-title">Before <br>you flash</h2></div>
+        </div>
+        <div class="guide">
+          <p>A Generic Kernel Image provides a common kernel for Android. The vendor supplies the modules that connect it to hardware such as the cameras and radios.</p>
+          <div>
+            <details open><summary>Which version fits my device?</summary><p>Compare the full <code>uname -r</code> value with the build report. Match the Linux family, Android branch, KMI generation and page size. A matching sublevel alone cannot establish that your vendor modules will load.</p><a class="text-link" href="https://source.android.com/docs/core/architecture/kernel/gki-versioning">Google’s GKI versioning guide</a></details>
+            <details><summary>What does the source month mean?</summary><p>The month identifies a source branch in Google’s kernel manifest. It can repeat a Linux version from an earlier release. The LTS choice uses the exact commit recorded when the catalog was updated. Check the ROM separately for its security patch date.</p></details>
+            <details><summary>What do the tests cover?</summary><p>The catalog checks the source commit, ARM64 Image, configuration and requested features. Some profiles also run QEMU tests with virtual radios and compression codecs. The report lists every check that ran. Physical Wi-Fi, Bluetooth pairing, NFC and vendor drivers still need device testing.</p></details>
+            <details><summary>Where are the checksums?</summary><p>Expand a package above to copy its GitHub ZIP digest. The English report also records the hash of the raw Image. Keep the original boot image and a tested recovery method.</p></details>
+          </div>
+        </div>
       </div>
     </section>
-    <noscript><p class="wrap">Enable JavaScript to choose a target and load packages here, or <a class="text-link" href="https://github.com/femmynuppu/android-gki-build/actions/workflows/manual-6.12.38.yml">use GitHub Actions directly</a>.</p></noscript>
+    <noscript><p class="wrap">This selector uses JavaScript. <a class="text-link" href="https://github.com/femmynuppu/android-gki-build/actions/workflows/build-catalog.yml">Open the workflow directly on GitHub.</a></p></noscript>
   </main>
   <footer class="wrap">
-    <a href="https://github.com/femmynuppu" class="author"><svg width="25" height="25" aria-hidden="true"><use href="#layers"/></svg>femmynuppu</a>
+    <a class="author" href="https://github.com/femmynuppu"><svg aria-hidden="true" width="24" height="24"><use href="#layers"/></svg>femmynuppu</a>
     <a href="https://github.com/femmynuppu/android-gki-build/blob/main/docs/provenance.md">Credits and licenses</a>
+    <a href="https://github.com/femmynuppu/android-gki-build/issues/new?template=kernel-build.yml">Report a build issue</a>
     <a href="#top">Back to top</a>
   </footer>
 </body>

@@ -26,5 +26,8 @@ jobs:
           python3 -B build-helpers/test-manual-build.py
           python3 -B build-helpers/test-verify-built-kernel.py
           python3 -B build-helpers/6.12.38/test-verify.py
-      - name: Preview the five targets
-        run: python3 -B scripts/gki_plan.py --target all
+      - name: Validate the Google release table and original presets
+        run: |
+          python3 -B scripts/google_releases.py validate
+          python3 -B scripts/batch_plan.py --family all --release all --mode plan --features susfs,nomount,vpnhide,zram,bbr,bbg
+          python3 -B scripts/gki_plan.py --target all

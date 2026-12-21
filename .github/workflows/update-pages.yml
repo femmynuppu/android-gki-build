@@ -26,17 +26,16 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Check the Android source branches
-        working-directory: scripts
+      - name: Check the Google source branches and superproject pins
         run: |
-          python3 update_data.py && result=0 || result=$?
-          if [ "$result" != 0 ] && [ "$result" != 2 ]; then exit "$result"; fi
+          python3 -B scripts/google_releases.py refresh
+          python3 -B scripts/google_releases.py validate
       - name: Check presets and commit updated dates
         run: |
-          python3 -B scripts/gki_plan.py --target all
+          python3 -B scripts/batch_plan.py --family all --release all
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add data/
+          git add config/google-releases.json
           if git diff --cached --quiet; then
             echo "All source dates are current." >> "$GITHUB_STEP_SUMMARY"
           else

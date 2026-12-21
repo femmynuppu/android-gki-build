@@ -6,7 +6,7 @@ The [source import](https://github.com/femmynuppu/GKI_KernelSU_SUSFS/tree/3c256c
 
 ## Build inputs
 
-The [shared workflow](../.github/workflows/build.yml) fetches the Android kernel at build time. The [6.12.38 lock](../config/upstream-lock-6.12.38.json) names the sources for that profile. Other targets use the [shared lock](../config/upstream-lock.json) and [per-branch SUSFS pins](../config/config). Use the manifest and build report from a specific run to identify the revisions it actually used.
+The [shared workflow](../.github/workflows/build.yml) fetches kernel sources at build time. The [Google catalog](../config/google-releases.json) records each kernel and manifest commit across Linux 5.10, 5.15, 6.1, 6.6 and 6.12. Catalog jobs use [branch-specific SUSFS pins](../config/catalog-sources.json) and the [shared component revisions](../config/upstream-lock-6.12.38.json). Older workflows can use the [legacy lock](../config/upstream-lock.json) and [legacy SUSFS list](../config/config). The manifest and specifications identify the revisions each job actually used.
 
 The [imported workflow history](https://github.com/femmynuppu/android-gki-build/commits/3c256cebf3a7d098c4fba1c47ddd65cedf03b624/) includes work from ReSukiSU-GKI, [coolzyd9107](https://github.com/coolzyd9107) and [zzh20188](https://github.com/zzh20188).
 
@@ -22,6 +22,8 @@ Repo ini menyatukan riwayat alat build AOSP standar dengan riwayat workflow kern
 
 ## Project page
 
-The [workflow design](WORKFLOWS.md) describes how BakaSU's use of reusable jobs informed the preset pipeline. The project page uses an original GKI chip illustration generated with OpenAI image generation. The image is a visual interpretation of the kernel layers. The diagram does not represent a physical chip design.
+The [workflow design](WORKFLOWS.md) describes how BakaSU’s reusable jobs informed the project. OpenAI image generation produced the original phone and board illustrations. The chip animation uses an independent Blender model. GKI is software. The engraved chip and moving layers illustrate that software.
+
+The phone layout draws on the [Xiaomi 13T Pro teardown](https://vrm24.com/instructions/how-to-disassemble-xiaomi-13t-pro/), [Xiaomi 13T port photographs](https://www.notebookcheck.net/Xiaomi-13T-Smartphone-in-review-The-budget-alternative-to-the-Xiaomi-13.780492.0.html) and [iFixit’s Galaxy S24 Ultra guide](https://www.ifixit.com/Guide/Samsung%2BGalaxy%2BS24%2BUltra%2BUSB-C%2BPort%2Band%2BDaughterboard%2BReplacement/175780). The illustrations show a typical layout and do not serve as repair diagrams.
 
 The site serves [Space Grotesk](../web/fonts/space-grotesk-OFL.txt) and [IBM Plex Mono](../web/fonts/ibm-plex-mono-OFL.txt) locally under the SIL Open Font License.

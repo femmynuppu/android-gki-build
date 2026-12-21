@@ -4,30 +4,28 @@
 
 ## English
 
-Use [Build Android GKI](https://github.com/femmynuppu/android-gki-build/actions/workflows/manual-6.12.38.yml) to build one of five presets with BakaSU and SUSFS. The default kernel is 6.12.38. For other versions, select the [custom workflow](https://github.com/femmynuppu/android-gki-build/actions/workflows/kernel-custom.yml). Each family workflow in the table below starts several builds.
+Pick a [Google source](https://femmynuppu.github.io/android-gki-build/#targets) by branch, Linux release and source month. A monthly Google branch can keep the previous month’s sublevel. Use the complete code when specifying an exact source. The [catalog workflow](https://github.com/femmynuppu/android-gki-build/actions/workflows/build-catalog.yml) supports single and batch runs.
 
-The [shared workflow](.github/workflows/build.yml) uses Clang and `build.sh` for the Android 12 and 13 custom kernels. It uses Bazel and Kleaf for the newer custom targets. The independent [stock builder](docs/STOCK-GKI.md) uses its own manifest pins and build commands.
-
-Open a [completed run](https://github.com/femmynuppu/android-gki-build/actions) to compare the requested settings with the compiled kernel. Download AnyKernel3 for the installer and Specifications for the English report. The 5.10, 5.15 and pinned 6.12.38 jobs also publish BuildEvidence after verification.
-
-The [manual guide](docs/MANUAL-BUILD.md) covers prerequisites, output checks and the limits of QEMU testing. A successful build alone cannot confirm compatibility with a specific phone or ROM.
+The report records the actual kernel release, page size, commit and compiled options. Confirm vendor modules and KMI separately. For unmodified AOSP sources, see the [stock build guide](docs/STOCK-GKI.md).
 
 ## Bahasa Indonesia
 
-Pilih satu dari lima target di [Build Android GKI](https://github.com/femmynuppu/android-gki-build/actions/workflows/manual-6.12.38.yml). Target bawaannya adalah Android 16 dengan Linux 6.12.38. Untuk versi lain, pilih [workflow kustom](https://github.com/femmynuppu/android-gki-build/actions/workflows/kernel-custom.yml). Setiap workflow keluarga Android pada tabel menjalankan beberapa build.
+Pilih [cabang dan bulan rilis Google](https://femmynuppu.github.io/android-gki-build/#targets) yang sesuai dengan kernel bawaan perangkat. Misalnya, nomor versi 5.10.43 muncul pada beberapa bulan. Gunakan kode lengkap seperti `android12-5.10@2021-09` kalau ingin membangun dari satu sumber tertentu.
 
-Buka [hasil run](https://github.com/femmynuppu/android-gki-build/actions) untuk melihat opsi yang dipilih dan hasil kompilasi. Unduh AnyKernel3 untuk paket instalasi dan Specifications untuk laporan bahasa Inggris. Target 5.10, 5.15 dan profil terkunci 6.12.38 juga menghasilkan BuildEvidence setelah verifikasi.
+Di [GitHub Actions](https://github.com/femmynuppu/android-gki-build/actions/workflows/build-catalog.yml), pilih `plan` untuk melihat daftar target atau `build` untuk memulai kompilasi. Pilih fitur yang dibutuhkan. Periksa konfigurasi akhir di laporan **Specifications** dan unduh ZIP **AnyKernel3** untuk paket instalasinya.
 
-Jika Anda memerlukan kernel AOSP standar, [panduan stock](docs/STOCK-GKI.md#apa-yang-dibangun) menjelaskan cara menjalankannya di Linux. Cocokkan KMI, ukuran halaman dan modul vendor sebelum mempertimbangkan instalasi.
+Cocokkan versi KMI, ukuran halaman memori dan modul vendor sebelum memasang kernel. Simpan boot image asli agar bisa kembali ke versi bawaan. Panduan [build AOSP standar](docs/STOCK-GKI.md#apa-yang-dibangun) menjelaskan cara membangun kernel tanpa modifikasi di Linux.
 
 ## Build targets
 
-| Android | Linux series | Custom build matrix | Stock CLI target |
+| Linux | Google kernel branch | Example code | Stock builder |
 | --- | --- | --- | --- |
-| 12 | 5.10 | [Android 12 revisions](.github/workflows/kernel-a12-5-10.yml) | `android12-5.10` |
-| 13 | 5.15 | [Android 13 revisions](.github/workflows/kernel-a13-5-15.yml) | `android13-5.15` |
-| 14 | 6.1 | [Android 14 revisions](.github/workflows/kernel-a14-6-1.yml) | `android14-6.1` |
-| 15 | 6.6 | [Android 15 revisions](.github/workflows/kernel-a15-6-6.yml) | `android15-6.6` |
-| 16 | 6.12 | [Android 16 revisions](.github/workflows/kernel-a16-6-12.yml) | `android16-6.12` |
+| 5.10 | android12-5.10 | `android12-5.10@2025-09` | android12-5.10 |
+| 5.10 | android13-5.10 | `android13-5.10@lts` | Catalog only |
+| 5.15 | android13-5.15 | `android13-5.15@2025-12` | android13-5.15 |
+| 5.15 | android14-5.15 | `android14-5.15@lts` | Catalog only |
+| 6.1 | android14-6.1 | `android14-6.1@2025-09` | android14-6.1 |
+| 6.6 | android15-6.6 | `android15-6.6@2026-01` | android15-6.6 |
+| 6.12 | android16-6.12 | `android16-6.12@2026-09` | android16-6.12 |
 
-[Source history and licenses](docs/provenance.md)
+[Google’s Android common kernels](https://source.android.com/docs/core/architecture/kernel/android-common) · [Manual commands](docs/MANUAL-BUILD.md) · [Source history and licenses](docs/provenance.md)

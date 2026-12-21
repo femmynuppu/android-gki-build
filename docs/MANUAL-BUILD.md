@@ -1,97 +1,108 @@
 # Build an Android GKI kernel manually
 
-The [preset workflow](../.github/workflows/manual-6.12.38.yml) defaults to **Android 16 · Linux 6.12.38 · KMI android16-5 · ARM64 · 4 KiB**. This target uses the [locked source revisions](../config/upstream-lock-6.12.38.json) and the `2025-09` Android manifest. The month identifies a kernel source branch. Check your phone separately for its security patch level.
+[Choose a Google source](https://femmynuppu.github.io/android-gki-build/#targets) · [Open GitHub Actions](https://github.com/femmynuppu/android-gki-build/actions/workflows/build-catalog.yml) · [Find a package](https://femmynuppu.github.io/android-gki-build/#downloads)
+
+The [catalog](../config/google-releases.json) covers Linux 5.10, 5.15, 6.1, 6.6 and 6.12. The Android prefix identifies the kernel branch. Check the [target table](../KERNEL-BUILD-OVERVIEW.md#build-targets) when a Linux series spans two Android branches.
 
 ## Run from GitHub
 
-1. Open **Actions** in a repository where you have workflow dispatch access. If you lack access here, fork this project and enable Actions in your own fork.
-2. Select [Build Android GKI](https://github.com/femmynuppu/android-gki-build/actions/workflows/manual-6.12.38.yml) and click **Run workflow**. Use the workflow in your fork if you made one.
-3. Select `main`, keep `android16-6.12.38` or choose a [different preset](../config/build-targets.json). The `all` option schedules five builds, two at a time.
-4. Select `plan` to check the target and source month without compiling. Select `build` for the kernel, then confirm.
-5. Open **Summary** and wait for **Check the downloads**. A fresh runner downloads the original ZIPs and compares their SHA-256 digests, the ARM64 Image, the configuration and the reports. Each successful target gets its own download links. The preset workflow keeps files in Actions and sends no notifications.
+1. Open **Actions** and choose **Build Google GKI releases**. Use your own fork if you lack workflow access to this repository.
+2. Click **Run workflow** on `main`. Choose a Linux series or `all`.
+3. Choose a release selector from the table below. To build a specific branch, use the exact sources field.
+4. Review the six feature switches. Choose `plan` to see the target list without compiling. Run again with `build` when the list is correct.
+5. Open the run summary. Each target has a report, and the final job groups the results. The workflow publishes only Actions artifacts. It creates no release or tag.
 
-The following commands preview every target locally, validate the five targets on GitHub, and start one Android 15 build. Run only the command you need.
+| Release selector | Selection |
+| --- | --- |
+| `latest` | The newest published monthly source for each selected Android branch. This uses the checked-in catalog. |
+| `lts` | One pinned LTS snapshot per branch, with the numeric sublevel from Google’s Makefile. |
+| `all` | Every matching Google source month and LTS snapshot. Check the plan before starting this large job. |
+| `2025-12` | Available source branches from that month. |
+| `6.6.118` | The newest source month matching that version. For a repeated version, use an exact code to choose the month. |
+| Exact sources | Comma-separated codes such as `android12-5.10@2025-09,android14-5.15@lts`. These override the family and release fields. |
 
-```sh
-python3 scripts/gki_plan.py --target all
-python3 scripts/build-manual.py --target all --plan --watch
-python3 scripts/build-manual.py --target android15-6.6.118 --download ./out
-```
-
-## What the Android 16 preset includes
-
-The [shared workflow](../.github/workflows/build.yml) receives BakaSU, SUSFS, NoMount, VPNHide, Baseband Guard and enhanced ZRAM enabled. BBRv3 is the default TCP algorithm and LZ4KD is the default ZRAM codec. The preset leaves Droidspaces, NTSync, Re-Kernel, KPM, ZeroMount, extra SELinux hooks, OnePlus 8E support and Ghostlock off. The [6.12.38 verifier](../build-helpers/6.12.38/verify.py) checks the release, source revisions, actual kernel configuration and Image hash.
+The website accepts a full release string such as `5.15.194-android13-8`. It uses the Linux version and Android prefix to find candidates. It does not infer vendor compatibility. **Copy selection link** preserves the source, mode and features. **Save inputs JSON** downloads the fields for GitHub CLI.
 
 ## Run from a terminal
 
-Install Python 3.10 or later and a current [GitHub CLI](https://cli.github.com/). Authenticate with `gh auth login` if needed. The [script](../scripts/build-manual.py) starts a GitHub Actions runner, so you can use a laptop without the Android toolchain. For a stock build on Linux, follow the [stock guide](STOCK-GKI.md).
+Install Python 3.10 or later and the [GitHub CLI](https://cli.github.com/). Sign in with `gh auth login`. Run the following from the repository root. If you work from a fork, clone that fork or pass `--repo OWNER/REPO`.
 
 ```sh
-gh auth status
-python3 scripts/build-manual.py --dry-run
-python3 scripts/build-manual.py --download ./out
+git clone https://github.com/femmynuppu/android-gki-build.git
+cd android-gki-build
+python3 scripts/google_releases.py validate
+python3 scripts/batch_plan.py --family 5.15 --release all
 ```
 
-The helper reads the GitHub repository from the Git remote named `origin` and defaults to `main`. The dry run prints the command without contacting GitHub. The download option waits for the exact run and saves the original ZIPs to `out/run-<id>/`. It checks each GitHub SHA-256 digest and ZIP integrity. It refuses to overwrite different files.
+The last two commands run locally. The next command starts a GitHub plan for all seven branches.
 
-| Goal | Command |
+```sh
+python3 scripts/build-catalog.py --family all --release latest --plan --watch
+```
+
+### Build one release
+
+```sh
+python3 scripts/build-catalog.py --selection android13-5.15@2025-12 --download ./out
+```
+
+### Choose features or retry selected jobs
+
+```sh
+python3 scripts/build-catalog.py --selection android14-6.1@2025-09,android15-6.6@2026-01 --features zram,bbr,bbg --watch
+```
+
+The helper enables all six switches when you omit `--features`. Pass a comma-separated subset or `none`. A disabled switch leaves the underlying source defaults in place. A driver may already exist in the original configuration.
+
+| Switch | Evidence in a successful catalog build |
 | --- | --- |
-| Start a run and print its link | `python3 scripts/build-manual.py` |
-| Watch without downloading | `python3 scripts/build-manual.py --watch` |
-| Select a fork explicitly | `python3 scripts/build-manual.py --repo OWNER/REPO --ref main --watch` |
-| Retrieve an existing run | `python3 scripts/build-manual.py --run-id 123456789 --download ./out` |
-| Dispatch with GitHub CLI directly | `gh workflow run manual-6.12.38.yml --repo OWNER/REPO --ref main` |
+| `susfs` | The target’s SUSFS source revision and the compiled `CONFIG_KSU_SUSFS` setting |
+| `nomount` | The NoMount revision and `CONFIG_NOMOUNT` |
+| `vpnhide` | The VPNHide revision and `CONFIG_VPNHIDE` |
+| `zram` | Compiled ZRAM support and codec options. Read `CONFIG_ZRAM_DEF_COMP` for the default. |
+| `bbr` | Compiled BBR or BBRv3 support. Read `CONFIG_DEFAULT_TCP_CONG` for the selected default. Some sources retain CUBIC. |
+| `bbg` | `CONFIG_BBG` and the Baseband Guard entry in the Linux security module list |
 
-Replace `OWNER/REPO` with the fork name and `123456789` with the numeric ID from the run URL. If your CLI accepts the dispatch without returning an ID, open the workflow page and use `--run-id`. Starting another build would create a duplicate. Interrupting a watcher does not cancel the remote job.
-
-### Customize a target
-
-Copy [the JSON example](../config/manual-6.12.38.json), edit it and run the [custom workflow](../.github/workflows/kernel-custom.yml) instead. This is a separate dispatch. Use matching versions and patch levels from the [preset workflows](../KERNEL-BUILD-OVERVIEW.md#build-targets).
+### Build a batch
 
 ```sh
-cp config/manual-6.12.38.json my-build.json
-python3 scripts/build-manual.py --inputs my-build.json --dry-run
-python3 scripts/build-manual.py --inputs my-build.json --download ./out
+python3 scripts/build-catalog.py --family 5.10 --release latest --watch
+python3 scripts/build-catalog.py --family 6.12 --release lts --watch
+python3 scripts/build-catalog.py --family all --release all --plan --watch
 ```
 
-Set `"cancel_susfs": false` in JSON to enable SUSFS. For 6.12.38, the workflow resolves an empty BakaSU ref or `main` to the pinned commit. Other BakaSU revisions require a corresponding source lock update. Kleaf supplies the release identity and source timestamp for this profile, even if you enter custom values.
+Replace the final `--plan --watch` with `--watch` to compile the whole catalog. If you downloaded the website’s JSON file, review its `mode` and dispatch the same settings directly.
+
+```sh
+gh workflow run build-catalog.yml --ref main --json < gki-inputs.json
+```
+
+### Download an earlier run
+
+Replace `RUN_ID` with the number in the run URL. This never dispatches a second build.
+
+```sh
+python3 scripts/build-catalog.py --run-id RUN_ID --download ./out
+```
+
+The helper checks the GitHub SHA-256 and ZIP integrity before saving files under `out/run-RUN_ID/`. Downloading a whole batch can use several gigabytes. For a single package, expand its entry in [Downloads](https://femmynuppu.github.io/android-gki-build/#downloads). GitHub requires sign-in for Actions downloads. The catalog workflow keeps installers and evidence for seven days.
 
 ## Read the results
 
-Every kernel target using [build.yml](../.github/workflows/build.yml) runs the [English report generator](../build-helpers/build-report.py) at the end of the job. A matrix creates a separate report for each kernel. GitHub shows it on the run summary and attaches the following archives.
+The report records source commits, compiler, observed release, requested settings, actual configuration, test results and warnings. An upload digest identifies the ZIP. An Image digest identifies the kernel inside. Both can change between builds with identical release strings.
 
-| Artifact | Contents and intended use |
-| --- | --- |
-| **AnyKernel3** | The original installer ZIP with an uncompressed ARM64 Image at its root. Keep the ZIP intact. |
-| **Specifications** | `BUILD-SPECIFICATIONS.md`, `build-specifications.json` and the final `kernel.config` when available. These files are for inspection. |
-| **BuildEvidence** | Verification outputs for 5.10, 5.15 and the locked 6.12.38 profile. The latter includes Module.symvers, the manifest, source locks and radio test logs. |
-| **Rejects** | Diagnostic patch files, only when collected. |
-
-The report separates requested settings, compiled states, source revisions, skipped checks and runtime evidence. Use the **ZIP SHA-256** to check a downloaded archive. **Image SHA-256** identifies the raw kernel inside it. Two builds may share a release string.
-
-A failed job reports the steps that failed and the evidence available up to that point. A checkout failure, runner loss or hard cancellation may prevent a downloadable report. Open the job log in that case. A lock-only entry does not establish that a feature compiled. The full configuration is withheld when an embedded stock configuration would give misleading results.
+A failed job can produce partial specifications and patch diagnostics. A missing result stays visible in the batch index. For transient failures, use **Re-run failed jobs**. For code changes, dispatch the failed source codes on the corrected branch.
 
 ## Compatibility limits
 
-The [KMI compatibility profile](../build-helpers/6.12.38/boot/prepare-kmi.py) relaxes export restrictions. Its CRC exceptions are restricted to reference radio symbol and CRC pairs. The kernel still checks module layout. A module signature warning can appear with reference modules signed by a different key. Inspect **Limits and warnings** in the report before using a build.
+Compare the actual kernel release, Android branch, KMI generation, ROM and page size before installation. A monthly source label describes Google’s kernel branch. The ROM has its own security patch date. Google documents [GKI versioning](https://source.android.com/docs/core/architecture/kernel/gki-versioning) and [stable KMI](https://source.android.com/docs/core/architecture/kernel/stable-kmi).
 
-The [radio test](../build-helpers/6.12.38/boot/radio/init.go) loads the [pinned Google modules](../build-helpers/6.12.38/boot/radio-modules.json) in an isolated ARM64 guest. It sends test frames in both directions between simulated Wi-Fi interfaces, registers and releases a virtual Bluetooth controller, and queries the NFC device list. An empty list is normal in QEMU. The [feature test](../build-helpers/6.12.38/boot/init.go) checks security module registration, TCP traffic and ZRAM.
+One additional test profile applies to `android16-6.12@2025-09` (Linux 6.12.38, KMI android16-5, ARM64 4 KiB pages). This profile relaxes some KMI checks. Its [QEMU test](../build-helpers/6.12.38/boot/) loads reference modules, transfers traffic between simulated Wi-Fi interfaces, registers a virtual Bluetooth controller and queries the NFC device list. With all features selected, it also tests the compressors and TCP stack. Other source months do not inherit this evidence.
 
-Real Wi-Fi association, Bluetooth pairing, NFC tag reads and vendor-specific modules require testing on the intended device. Confirm the ROM, KMI, page size and boot layout. Keep the original boot image and a recovery method. The 4 KiB profile is unsuitable for a 16 KiB target.
+Actual Wi-Fi association, Bluetooth pairing, NFC reads and vendor modules need testing on the intended phone. Keep the original boot image and a recovery method.
 
-## Maintainer workflows
+## Other workflows
 
-Use [Check BakaSU and SUSFS companion files](https://github.com/femmynuppu/android-gki-build/actions/workflows/get-manager.yml) to download the optional ARM64 phone manager and SUSFS module without compiling another kernel. Each job checks the upstream ZIP hash and files. The run summary identifies the upstream source. The module ZIP is inside its download archive. The package check does not test compatibility with your installed kernel.
+The [original preset form](https://github.com/femmynuppu/android-gki-build/actions/workflows/manual-6.12.38.yml) and [build-manual.py](../scripts/build-manual.py) remain available for earlier commands. The [advanced form](https://github.com/femmynuppu/android-gki-build/actions/workflows/kernel-custom.yml) accepts the [older JSON format](../config/manual-6.12.38.json). The catalog form expects the separate `gki-inputs.json` format.
 
-The [family selector](../.github/workflows/main.yml) defaults to Actions artifacts. Clear **Build every kernel family** before selecting individual families. Only an explicit release selection on this repository's `main` can publish a release. The release job verifies ZIP digests and uploads the archives to a draft before publication.
-
-The [project page](https://femmynuppu.github.io/android-gki-build/) reads the [same target list](../config/build-targets.json) as the preset workflow. A [dedicated Pages job](../.github/workflows/pages.yml) deploys the site from `main`. The separate [source date refresh](../.github/workflows/update-pages.yml) runs manually.
-
-The standalone [Telegram notice](../.github/workflows/send_bot_notice.yml) requires the owner's manual dispatch and repository-specific chat credentials. Release notifications stay off unless a maintainer enables `ENABLE_TELEGRAM_NOTICES` and configures the relevant secrets. The preset workflow uses neither integration.
-
-## Check the helper without building
-
-```sh
-python3 -B build-helpers/test-manual-build.py
-python3 -B build-helpers/6.12.38/test-verify.py
-```
+[Companion files](https://github.com/femmynuppu/android-gki-build/actions/workflows/get-manager.yml) have their own upstream versions. A separate [stock builder](STOCK-GKI.md) compiles unmodified AOSP sources on Linux.
