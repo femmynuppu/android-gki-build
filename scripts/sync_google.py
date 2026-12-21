@@ -255,6 +255,7 @@ def write_local_pin(kernel_root: Path, manifest_path: Path, commit: str,
         "name": name,
         "path": project_path,
         "revision": pinned_revision,
+        "upstream": pinned_revision,
     })
     ET.indent(root, space="  ")
     ET.ElementTree(root).write(pin_path, encoding="utf-8", xml_declaration=True)
@@ -381,7 +382,10 @@ def sync(args: argparse.Namespace,
         repo, kernel_root, manifest_ref, manifest_commit, runner
     )
     manifest_path = kernel_root / ".repo" / "manifests" / "default.xml"
-    write_local_pin(kernel_root, manifest_path, release.commit)
+    # Old manifests often point both revision and upstream at a deleted
+    # branch. Use the live alias when available. Check its SHA after sync.
+    write_local_pin(kernel_root, manifest_path, release.commit,
+                    revision=release.branch if release.branch.startswith("deprecated/") else None)
     common_sync_source = retry_repo_sync(repo, kernel_root, release, manifest_path,
                                          runner=runner)
 

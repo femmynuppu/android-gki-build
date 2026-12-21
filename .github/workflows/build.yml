@@ -267,7 +267,7 @@ jobs:
 
       # ==================== Cache Toolchain ====================
       - name: Cache Toolchain
-        if: env.GKI_61238 != 'true'
+        if: env.GKI_61238 != 'true' && !inputs.catalog
         id: cache-toolchain
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -279,7 +279,7 @@ jobs:
       # ==================== Download Toolchain ====================
       - name: Download Toolchain
         id: toolchain
-        if: env.GKI_61238 != 'true' && steps.cache-toolchain.outputs.cache-hit != 'true'
+        if: env.GKI_61238 != 'true' && !inputs.catalog && steps.cache-toolchain.outputs.cache-hit != 'true'
         run: |
           AOSP_MIRROR=https://android.googlesource.com
           BRANCH=main-kernel-build-2024
@@ -289,7 +289,7 @@ jobs:
       # ==================== Generate Signing Key ====================
       - name: Generate Signing Key
         id: signing_key
-        if: env.GKI_61238 != 'true'
+        if: env.GKI_61238 != 'true' && !inputs.catalog
         run: |
           openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 > $BOOT_SIGN_KEY_PATH
 
@@ -376,6 +376,7 @@ jobs:
             python3 -B "$GITHUB_WORKSPACE/scripts/sync_google.py" --repo "$REPO" \
               --android "${{ inputs.android_version }}" --family "${{ inputs.kernel_version }}" \
               --sub "${{ inputs.sub_level }}" --patch "${{ inputs.os_patch_level }}"
+            if [ -f build/build.sh ]; then echo "LEGACY_ENGINE=true" >> "$GITHUB_ENV"; fi
             exit 0
           fi
           FORMATTED_BRANCH="${{ inputs.android_version }}-${{ inputs.kernel_version }}-${{ inputs.os_patch_level }}"
@@ -403,6 +404,7 @@ jobs:
           fi
 
           $REPO --trace sync -c -j$(nproc --all) --no-tags --fail-fast
+          if [ -f build/build.sh ]; then echo "LEGACY_ENGINE=true" >> "$GITHUB_ENV"; fi
           echo "REMOTE_BRANCH=$REMOTE_BRANCH" >> $GITHUB_ENV
 
       # ==================== Apply Stock Defconfig Camouflage ====================
@@ -565,11 +567,10 @@ jobs:
       # ==================== Pre-check Merge Conflict Markers ====================
       - name: Pre-check Merge Conflict Markers
         id: conflict_check
-        if: always()
         working-directory: ${{ env.KERNEL_ROOT }}
         run: |
           echo "Scanning for unresolved conflict markers..."
-          CONFLICT_FILES=$(grep -rnlE '^<<<<<<< |^>>>>>>> ' common/ 2>/dev/null | grep -vE '\.(md|rst|txt|py|html)$' || true)
+          CONFLICT_FILES=$(git -C common diff --check --diff-filter=AM 2>/dev/null | grep 'leftover conflict marker' || true)
           if [ -n "$CONFLICT_FILES" ]; then
             echo "::error::Merge conflict markers detected! The following files have unresolved conflicts:"
             echo "$CONFLICT_FILES" | head -20
@@ -678,15 +679,8 @@ jobs:
             fi
           fi
 
-          if [[ "${{ inputs.android_version }}" == "android16" && "${{ inputs.kernel_version }}" == "6.12" ]]; then
-            if [[ "$CURRENT_SUB" -ge 58 ]]; then
-              echo "临时调整 Android 16 6.12 exec.c 上下文"
-              sed -i '/^#include <linux\/dma-buf.h>$/d' fs/exec.c
-            fi
-          fi
-
-          if [ "$GKI_61238" = true ]; then
-            python3 "$PROFILE/prepare.py" susfs
+          if [ "${{ inputs.kernel_version }}" = "6.12" ] && grep -q 'smap_gather_stats(struct vm_area_struct' fs/proc/task_mmu.c; then
+            python3 "$GITHUB_WORKSPACE/build-helpers/6.12.38/prepare.py" susfs
           fi
           python3 -B "$GITHUB_WORKSPACE/build-helpers/patch_header_context.py" \
             "50_add_susfs_in_gki-${{ inputs.android_version }}-${{ inputs.kernel_version }}.patch"
@@ -743,13 +737,6 @@ jobs:
             if [[ "$CURRENT_SUB" -le 57 ]]; then
               echo "还原 Android 15 6.6 memory.c 临时调整"
               sed -i '/^#include <linux\/zswap.h>$/d' mm/memory.c
-            fi
-          fi
-
-          if [[ "${{ inputs.android_version }}" == "android16" && "${{ inputs.kernel_version }}" == "6.12" ]]; then
-            if [[ "$CURRENT_SUB" -ge 58 ]] && ! grep -qF '#include <linux/dma-buf.h>' fs/exec.c; then
-              echo "还原 Android 16 6.12 exec.c 临时调整"
-              sed -i '0,/^#include /s//#include <linux\/dma-buf.h>\n&/' fs/exec.c
             fi
           fi
 
@@ -1333,7 +1320,7 @@ jobs:
 
       - name: Apply Unicode Bypass Fixes
         id: unicode
-        if: inputs.enable_susfs
+        if: inputs.enable_susfs && !inputs.catalog
         working-directory: ${{ env.KERNEL_ROOT }}/common
         run: |
           if [ "${{ inputs.kernel_version }}" = "5.10" ] || [ "${{ inputs.kernel_version }}" = "5.15" ]; then
@@ -1822,7 +1809,7 @@ jobs:
 
       - name: Verify Compiled Kernel Features and Identity
         id: legacy_check
-        if: inputs.kernel_version == '5.10' || inputs.kernel_version == '5.15'
+        if: env.LEGACY_ENGINE == 'true'
         env:
           REQUESTED_RELEASE: ${{ inputs.version }}
           REQUESTED_BUILD_TIME: ${{ inputs.build_time }}

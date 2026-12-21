@@ -78,9 +78,9 @@ def _release_sort_key(
     rank = 1 if patch == "lts" else 0 if patch == newest_by_pair[pair] else 2
     month = 0 if patch == "lts" else -int(patch.replace("-", ""))
     return (
+        rank,
         FAMILIES.index(row["family"]),
         int(row["android"].removeprefix("android")),
-        rank,
         month,
         int(row["sub"]),
     )

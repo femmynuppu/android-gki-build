@@ -2,6 +2,7 @@
 from pathlib import Path
 import re
 import sys
+from lts_context import adjust as align_stat
 
 HEADER = re.compile(r"^@@ -(\d+),(\d+) \+(\d+),(\d+) @@(.*)$")
 ANCHORS = {"fs/namespace.c": "#include <trace/hooks/blk.h>",
@@ -41,6 +42,10 @@ if __name__ == "__main__":
     target = Path(sys.argv[1])
     before = target.read_text()
     after = adjust(before, Path.cwd())
+    if ("-5.15.patch" in target.name or "-5.10.patch" in target.name) and (
+            "error = vfs_getattr(&path, stat, request_mask, flags);\n\tif (error)\n\t\tgoto out_path;"
+            in Path("fs/stat.c").read_text()):
+        after = align_stat(after)
     if before != after:
         target.write_text(after)
         print("Aligned the patch context with this branch's trace header list.")

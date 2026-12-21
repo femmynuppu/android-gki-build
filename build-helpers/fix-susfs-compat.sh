@@ -26,6 +26,11 @@ echo "fix-susfs-compat: kernel=$KERNEL_DIR sublevel=$SUBLEVEL android=$ANDROID_V
 # ---------------------------------------------------------------------------
 TMU="$KERNEL_DIR/fs/proc/task_mmu.c"
 if [ -f "$TMU" ]; then
+    # Earlier ACKs use vm_end directly. Only use the unpadded end when
+    # the target tree has no page-size migration API at all.
+    if grep -qF 'VMA_PAD_START(vma)' "$TMU" && ! grep -rq 'define VMA_PAD_START' "$KERNEL_DIR/include/linux"; then
+        sed -i 's/VMA_PAD_START(vma)/vma->vm_end/g' "$TMU"
+    fi
     if grep -q 'goto show_pad;' "$TMU" && ! grep -q '^show_pad:' "$TMU"; then
         echo "fix-susfs-compat: injecting show_pad: label in task_mmu.c (sublevel $SUBLEVEL)"
         sed -i '/show_smap_vma_flags(m, vma);/,/return 0;/{/return 0;/i\show_pad:

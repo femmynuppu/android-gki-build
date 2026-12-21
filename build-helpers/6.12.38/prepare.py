@@ -40,8 +40,9 @@ def susfs():
     if len(re.findall(r"^@@ ", patch[start:end], re.M)) != 3:
         raise ValueError("unexpected SUSFS patch layout")
     patch = patch[:start] + patch[end:]
-    patch = replace_once(patch, "@@ -70,6 +70,9 @@\n #include <linux/rseq.h>\n #include <linux/ksm.h>\n #include <linux/dma-buf.h>\n",
-                         "@@ -69,6 +69,9 @@\n #include <linux/user_events.h>\n #include <linux/rseq.h>\n #include <linux/ksm.h>\n")
+    if "#include <linux/dma-buf.h>" not in Path("fs/exec.c").read_text():
+        patch = replace_once(patch, "@@ -70,6 +70,9 @@\n #include <linux/rseq.h>\n #include <linux/ksm.h>\n #include <linux/dma-buf.h>\n",
+                             "@@ -69,6 +69,9 @@\n #include <linux/user_events.h>\n #include <linux/rseq.h>\n #include <linux/ksm.h>\n")
     file.write_text(patch)
     subprocess.run(["git", "apply", str(compat)], check=True)
 
@@ -90,7 +91,13 @@ def zram():
         text = text.replace("@LIMIT@", "" if oplus else ", 0")
         text = text.replace("@DECODE@", "lz4k_decompress" if oplus else f"{name}_decode")
         (directory / f"backend_{name}.c").write_text(text)
-    subprocess.run(["git", "apply", str(HERE / "zram-6.12.patch")], check=True)
+    patch = (HERE / "zram-6.12.patch").read_text()
+    ioctl = next((line for line in (directory / "Makefile").read_text().splitlines()
+                  if line.startswith("zram-$(CONFIG_ZRAM_ANDROID_IOCTL)")), None)
+    if ioctl:
+        patch = replace_once(patch, "@@ -9,4 +9,8 @@", "@@ -9,5 +9,9 @@")
+        patch = replace_once(patch, "backend_842.o\n \n", "backend_842.o\n " + ioctl + "\n \n")
+    subprocess.run(["git", "apply", "-"], input=patch, text=True, check=True)
     # A built-in compressor stack no longer produces these two loadable modules.
     modules = Path("modules.bzl")
     data, removed = re.subn(r'(?m)^[ \t]*"(drivers/block/zram/zram|mm/zsmalloc)\.ko",\n', "", modules.read_text())

@@ -1,5 +1,5 @@
 name: Build Google GKI releases
-run-name: GKI catalog · ${{ inputs.family }} · ${{ inputs.release }} · ${{ inputs.mode }} · ${{ github.ref_name }}
+run-name: GKI catalog · ${{ inputs.selection && 'selected sources' || inputs.family }} · ${{ inputs.selection && 'custom' || inputs.release }} · ${{ inputs.mode }} · ${{ github.ref_name }}
 
 on:
   workflow_dispatch:
