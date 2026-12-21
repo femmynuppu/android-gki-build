@@ -650,10 +650,6 @@ jobs:
               echo "临时调整 Android 14 6.1 dma-buf.h 上下文"
               sed -i '/^#include <linux\/cpufreq_times.h>$/a #include <linux/dma-buf.h>' fs/proc/base.c
             fi
-            if [[ "$CURRENT_SUB" -ge 157 ]]; then
-              echo "临时调整 Android 14 6.1 namespace.c 上下文"
-              sed -i '/^#include <trace\/hooks\/blk.h>$/d' fs/namespace.c
-            fi
           fi
 
           if [[ "${{ inputs.android_version }}" == "android15" && "${{ inputs.kernel_version }}" == "6.6" ]]; then
@@ -681,6 +677,8 @@ jobs:
           if [ "$GKI_61238" = true ]; then
             python3 "$PROFILE/prepare.py" susfs
           fi
+          python3 -B "$GITHUB_WORKSPACE/build-helpers/patch_header_context.py" \
+            "50_add_susfs_in_gki-${{ inputs.android_version }}-${{ inputs.kernel_version }}.patch"
           patch -p1 --batch < 50_add_susfs_in_gki-${{ inputs.android_version }}-${{ inputs.kernel_version }}.patch
 
           # 主补丁应用后还原临时上下文，避免无关源码差异保留到最终产物
@@ -726,10 +724,6 @@ jobs:
             if [[ "$CURRENT_SUB" -le 141 ]]; then
               echo "还原 Android 14 6.1 base.c 临时调整"
               sed -i '/^#include <linux\/dma-buf.h>$/d' fs/proc/base.c
-            fi
-            if [[ "$CURRENT_SUB" -ge 157 ]] && ! grep -qF '#include <trace/hooks/blk.h>' fs/namespace.c; then
-              echo "还原 Android 14 6.1 namespace.c 临时调整"
-              sed -i '/^#include "internal.h"$/a #include <trace/hooks/blk.h>' fs/namespace.c
             fi
           fi
 
