@@ -482,6 +482,18 @@ jobs:
           echo "ACTUAL_SUBLEVEL=$ACTUAL_SUBLEVEL" >> $GITHUB_ENV
           echo "Actual Sublevel: $ACTUAL_SUBLEVEL"
 
+      - name: Check the memory management API in the selected Google tree
+        id: vm_api
+        if: inputs.kernel_version == '5.10' || inputs.kernel_version == '5.15'
+        working-directory: ${{ env.KERNEL_ROOT }}/common
+        run: |
+          # Some Android backports use vm_flags_clear without providing the helper.
+          if grep -qF 'vm_flags_clear(new_vma, VM_PAD_MASK);' mm/mmap.c &&
+             ! grep -qF 'vm_flags_clear(' include/linux/mm.h; then
+            perl -pi -e 's/\Qvm_flags_clear(new_vma, VM_PAD_MASK);\E/new_vma->vm_flags &= ~VM_PAD_MASK;/' mm/mmap.c
+            grep -qF 'new_vma->vm_flags &= ~VM_PAD_MASK;' mm/mmap.c
+          fi
+
       # ==================== Fix glibc 2.38 Compatibility ====================
       - name: Fix glibc 2.38 Compatibility
         id: glibc
@@ -756,10 +768,6 @@ jobs:
           if [ "${{ inputs.ksu_variant }}" == "Official" ] || [ "${{ inputs.ksu_variant }}" == "Next" ] || [ "${{ inputs.ksu_variant }}" == "SukiSU" ] || [ "${{ inputs.ksu_variant }}" == "ReSukiSU" ] || [ "${{ inputs.ksu_variant }}" == "BakaSU" ]; then
             # Android 12 - 5.10 修复
             if [[ "${{ inputs.android_version }}" == "android12" && "${{ inputs.kernel_version }}" == "5.10" ]]; then
-              # 修复 2024-11 分支: mmap.c 调用了 vm_flags_clear()，但同分支 mm.h 未提供 helper
-              if [[ "${{ inputs.os_patch_level }}" == "2024-11" ]] && grep -qF 'vm_flags_clear(new_vma, VM_PAD_MASK);' ./mm/mmap.c; then
-                sed -i 's/vm_flags_clear(new_vma, VM_PAD_MASK);/new_vma->vm_flags \&= ~VM_PAD_MASK;/' ./mm/mmap.c
-              fi
               if [[ "$CURRENT_SUB" -le 209 ]]; then
                 sed -i -e 's/goto show_pad;/return 0;/' ./fs/proc/task_mmu.c
               fi
@@ -767,10 +775,6 @@ jobs:
 
             # Android 13 - 5.15 修复
             if [[ "${{ inputs.android_version }}" == "android13" && "${{ inputs.kernel_version }}" == "5.15" ]]; then
-              # 修复 2024-11 分支: mmap.c 调用了 vm_flags_clear()，但同分支 mm.h 未提供 helper
-              if [[ "${{ inputs.os_patch_level }}" == "2024-11" ]] && grep -qF 'vm_flags_clear(new_vma, VM_PAD_MASK);' ./mm/mmap.c; then
-                sed -i 's/vm_flags_clear(new_vma, VM_PAD_MASK);/new_vma->vm_flags \&= ~VM_PAD_MASK;/' ./mm/mmap.c
-              fi
               if [[ "$CURRENT_SUB" -le 148 && "${{ inputs.os_patch_level }}" != "2024-05" ]]; then
                 sed -i -e 's/goto show_pad;/return 0;/' ./fs/proc/task_mmu.c
               fi
